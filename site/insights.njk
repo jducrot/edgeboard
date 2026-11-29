@@ -38,6 +38,7 @@ navCurrent: insights
         <th scope="col">Underdog won (usual at those spreads)</th>
         <th scope="col">Compared with usual</th>
         <th scope="col">Upsets it backed</th>
+        <th scope="col">This season so far ({{ p.season }}): underdog won</th>
       </tr>
     </thead>
     <tbody>
@@ -48,6 +49,7 @@ navCurrent: insights
         <td>{{ s.won }} ({{ s.usual }})</td>
         <td>{{ s.standing }}</td>
         <td>{{ s.caught }}</td>
+        <td>{{ s.current }}</td>
       </tr>
       {%- endfor %}
     </tbody>
@@ -201,6 +203,7 @@ navCurrent: insights
         <th scope="col">Games</th>
         <th scope="col">Stats side covered</th>
         <th scope="col">Likely range (95%)</th>
+        <th scope="col">This season so far ({{ p.season }})</th>
       </tr>
     </thead>
     <tbody>
@@ -210,6 +213,7 @@ navCurrent: insights
         <td>{{ b.games }}</td>
         <td>{{ b.cover }}</td>
         <td>{{ b.range }}</td>
+        <td>{{ b.current }}</td>
       </tr>
       {%- endfor %}
     </tbody>

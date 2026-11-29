@@ -31,6 +31,23 @@ function anatomySection() {
 const pct = (n) => (n === null || n === undefined ? "–" : `${n.toFixed(1)}%`);
 const range = (lo, hi) => (lo === null || lo === undefined ? "–" : `${lo.toFixed(1)} to ${hi.toFixed(1)}%`);
 const count = (n) => n.toLocaleString("en-US");
+const seasonLabel = (season) => (season ? `${season - 1}-${String(season).slice(2)}` : null);
+// Below this many games, a season's result is shown with a warning.
+const SEASON_MIN = 30;
+
+/** One season's underdog result for a table cell, with a warning when the sample is small. */
+function seasonDogs(t) {
+  if (!t?.games) return "No games yet";
+  const base = `${pct(t.wonPct)} of ${count(t.games)} (usual ${pct(t.usualPct)})`;
+  return t.games < SEASON_MIN ? `${base}, too few to tell` : base;
+}
+
+/** One season's cover rate for a table cell, with the same warning. */
+function seasonCover(t) {
+  if (!t?.atsGames) return "No games yet";
+  const base = `${pct(t.atsPct)} of ${count(t.atsGames)}`;
+  return t.atsGames < SEASON_MIN ? `${base}, too few to tell` : base;
+}
 
 function cohesionSection(index, study) {
   const bt = cohesionBacktest(index);
@@ -65,11 +82,18 @@ function cohesionSection(index, study) {
 }
 
 function lineCheckVerdict(bands) {
+  const thisSeason = (b) =>
+    b.current?.atsGames ? ` This season so far it covered ${pct(b.current.atsPct)} of ${count(b.current.atsGames)}${b.current.atsGames < SEASON_MIN ? ", too few to tell" : ""}.` : "";
   const clears = bands.filter((b) => b.ats.atsLow !== null && b.ats.atsLow > BREAK_EVEN);
   if (clears.length) {
-    return `"${clears[0].label}" has covered ${pct(clears[0].ats.atsPct)}, and even the low end of its range clears the ${BREAK_EVEN.toFixed(1)}% needed to profit. Promising, but with three groups tested, one can look this good by luck.`;
+    return `"${clears[0].label}" has covered ${pct(clears[0].ats.atsPct)}, and even the low end of its range clears the ${BREAK_EVEN.toFixed(1)}% needed to profit. Promising, but with three groups tested, one can look this good by luck.${thisSeason(clears[0])}`;
   }
-  return `None of the three verdicts clears the ${BREAK_EVEN.toFixed(1)}% needed to profit, not even strong disagreement. When the stats and the line disagree, treat it as a reason to look closer, not as a bet on its own.`;
+  const none = `None of the three verdicts clears the ${BREAK_EVEN.toFixed(1)}% needed to profit, not even strong disagreement. When the stats and the line disagree, treat it as a reason to look closer, not as a bet on its own.`;
+  // A lean worth naming: the whole likely range above a coin flip, but not above break-even.
+  const leans = bands.filter((b) => b.ats.atsLow !== null && b.ats.atsLow > 50);
+  if (!leans.length) return none;
+  const b = leans[0];
+  return `${none} One lean: in games marked "${b.label}", the side the stats leaned toward covered ${pct(b.ats.atsPct)}. Its whole likely range is above 50%, but not above ${BREAK_EVEN.toFixed(1)}%, and with three groups tested, one can look this good by luck.${thisSeason(b)}`;
 }
 
 function injurySection(inj) {
@@ -132,6 +156,7 @@ function upsetRow(s, total) {
     usual: pct(s.usualPct),
     standing: s.standing,
     caught: `${count(s.won)} of ${count(total)}`,
+    current: seasonDogs(s.current),
   };
 }
 
@@ -184,7 +209,9 @@ function predictorSection(study) {
       games: count(b.ats.atsGames),
       cover: pct(b.ats.atsPct),
       range: range(b.ats.atsLow, b.ats.atsHigh),
+      current: seasonCover(b.current),
     })),
+    season: seasonLabel(study.currentSeason),
   };
 }
 

@@ -147,8 +147,12 @@ each scored only from what its card would have shown before tip-off.
   Each result is compared with how often underdogs usually win at the
   same spreads, fitted to the same games, because small spreads produce
   far more upsets and would otherwise flatter any signal that backs
-  close-game underdogs. Results are labelled in words ("Clearly more than
-  usual", "More than usual, but could be chance", "About the usual rate"),
+  close-game underdogs. A "This season so far" column shows the latest
+  season on its own, so you can see whether a lean is repeating, with
+  "too few to tell" under 30 games. The findings open by comparing this
+  season's underdog win rate with last season's. Results are labelled in
+  words ("Clearly more than usual", "More than usual, but could be
+  chance", "About the usual rate"),
   with tables for how many of the card's 13 stats backed the underdog and
   for upsets by spread size.
 - **Anatomy of an upset.** What underdogs actually did in the games they
@@ -167,7 +171,9 @@ each scored only from what its card would have shown before tip-off.
   Until then it is listed with plain words about where it stands.
 - **Does the Line check's verdict beat the spread?** The side the stats
   leaned toward, against the spread, for each of the card's three
-  verdicts.
+  verdicts, with this season's result beside it. A group whose whole
+  likely range is above 50%, but not above the 52.4% needed to profit,
+  is named as a lean, not an edge.
 - **How much do injuries cost?** Points per 10 minutes missing beyond
   what the last-10 stats show, how much of that the spread already moves,
   and a before-and-after table: the Line check with no injury

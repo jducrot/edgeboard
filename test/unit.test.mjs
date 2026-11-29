@@ -896,3 +896,27 @@ test("injuries: the Line check takes the points off once, and falls back to the 
   const fallback = lineCheck({ ...base, minutes: { home: null, away: { missing: 0 }, rate: 0.05 } });
   assert.equal(fallback.statsHome, -0.5, "without minutes, the old 3 points per newly-out key player");
 });
+
+test("research: the This season columns count only the latest season", () => {
+  // Two seasons of the same matchup with the home team as a 3-point
+  // underdog. Last season it won every game, this season only 2 of 5.
+  const season = (year, n, homeWins) =>
+    series(n, homeWins).map((g) => ({ ...g, eventId: `${year}-${g.eventId}`, season: year, homeLine: -3,
+      dateUtc: g.dateUtc.replace("2026-", `${year - 1}-`) }));
+  const games = [...season(2026, 20, () => true), ...season(2027, 15, (i) => i === 10 || i === 12)];
+  const r = P.evaluate(P.scoreGames(games));
+  assert.equal(r.currentSeason, 2027);
+  const home = r.upsetSignals.find((s) => s.key === "home");
+  assert.equal(home.games, 15, "all scored games: 10 last season, 5 this season");
+  assert.equal(home.current.games, 5, "this season only");
+  assert.equal(home.current.won, 2);
+  const bands = r.lineCheck.reduce((t, b) => t + b.current.atsGames, 0);
+  assert.equal(bands, 5, "the Line check's season column covers this season's 5 games");
+  const lines = P.verdicts({
+    upsetPct: 31, lineGames: 1200, statCount: 13, upsetSignals: [],
+    bySpread: [{ label: "Under 3.5 points", wonPct: 52 }, { label: "10 points or more", wonPct: 16 }],
+    stack: [{ label: "None", games: 0 }, { label: "7 or more", games: 0 }],
+    seasonUpsets: [{ season: 2026, games: 1230, upsetPct: 30.9 }, { season: 2027, games: 281, upsetPct: 31.3 }],
+  });
+  assert.ok(lines.includes('This season so far, underdogs won 31.3% of 281 regular-season games, against 30.9% of 1,230 last regular season. The "This season" column below shows whether each lean is repeating. This season\'s numbers are still small, so read them as early signs only.'));
+});
