@@ -216,6 +216,13 @@ eleventyComputed:
             <td>{{ game.awayLastTen }}</td>
             <td>{{ game.homeLastTen }}</td>
           </tr>
+          {% if game.trend %}
+          <tr>
+            <th scope="row">Trend: points per game, last 10 vs season</th>
+            <td>{{ game.trend.away }}</td>
+            <td>{{ game.trend.home }}</td>
+          </tr>
+          {% endif %}
           <tr>
             <th scope="row">Rest</th>
             <td>{{ game.awayRest }}</td>

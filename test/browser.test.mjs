@@ -257,6 +257,7 @@ test("insights: the upset study shows, and every table is labelled", async (t) =
     "Watch list: ideas still being tested",
     "Does the Line check's verdict beat the spread?",
     "How much do injuries cost?",
+    "Do hot and cold streaks matter?",
     "Does cohesion help?",
     "How often each signal picked the winner",
   ]);
@@ -341,6 +342,33 @@ test("Line check: flags by side open from the keyboard, and any Upset Alert says
   assert.equal(await first.evaluate((d) => d.open), true, "Enter opens a flag");
   assert.ok((await first.locator("p").textContent()).length > 10, "with the numbers behind it");
   await page.close();
+});
+
+test("trends: pregame Full stats show each team's trend in words, only with lineup history", async (t) => {
+  const page = await browser.newPage();
+  let rows = 0;
+  const label = "Trend: points per game, last 10 vs season";
+  for (const p of await slatePaths(server)) {
+    await page.goto(server.base + p, { waitUntil: "networkidle" });
+    for (const tr of await page.locator(`details.full-stats tr:has(th:text-is("${label}"))`).all()) {
+      rows++;
+      for (const raw of await tr.locator("td").allTextContents()) {
+        const cell = raw.trim();
+        if (cell === "–") continue;
+        const m = /^([+-]?\d+\.\d) last 10, ([+-]?\d+\.\d) season: (?:(up|down) (\d+\.\d)|steady)$/.exec(cell);
+        assert.ok(m, `the trend reads plainly: "${cell}"`);
+        const gap = Number(m[1]) - Number(m[2]);
+        if (!m[3]) assert.ok(Math.abs(gap) < 1.15, `"steady" only within about a point: "${cell}"`);
+        else {
+          assert.equal(m[3], gap > 0 ? "up" : "down", `the word matches the numbers: "${cell}"`);
+          assert.ok(Math.abs(Math.abs(gap) - Number(m[4])) < 0.15, `the size matches the numbers: "${cell}"`);
+        }
+      }
+    }
+  }
+  await page.close();
+  if (!sandbox.hasHistory) return assert.equal(rows, 0, "no trend row without lineup history");
+  if (rows === 0) return t.skip("no pregame cards on the current slates");
 });
 
 test("slate pages for dates outside the window are removed after a build", async () => {

@@ -261,6 +261,66 @@ navCurrent: insights
 </section>
 {% endif %}
 
+{% if p.trend %}
+{% set tr = p.trend %}
+<section aria-labelledby="trend-heading" class="card insight">
+  <h2 id="trend-heading">Do hot and cold streaks matter?</h2>
+  <p>Each card's Full stats shows a trend row: a team's scoring margin over its last 10 games against its season. Here is whether trends help, measured in games rather than days, since teams play about every other day. Every game is judged only from the games before it.</p>
+  <ul class="fact-list">
+    {%- for f in tr.findings %}
+    <li>{{ f }}</li>
+    {%- endfor %}
+  </ul>
+  <div class="table-scroll" role="region" aria-labelledby="t-trend-tracks" tabindex="0">
+  <table>
+    <caption id="t-trend-tracks">How closely each tracks the final margin, over {{ tr.games }} games (0 means not at all, 1 means perfectly)</caption>
+    <thead>
+      <tr>
+        <th scope="col">Measure, home team minus visitor</th>
+        <th scope="col">How closely it tracks the final margin</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for t in tr.tracks %}
+      <tr>
+        <th scope="row">{{ t.label }}</th>
+        <td>{{ t.r }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="table-scroll" role="region" aria-labelledby="t-trend-signs" tabindex="0">
+  <table>
+    <caption id="t-trend-signs">Each trend: what it adds beyond the spread, and as an upset sign</caption>
+    <thead>
+      <tr>
+        <th scope="col">Trend</th>
+        <th scope="col">Beyond the spread, per point of trend gap</th>
+        <th scope="col">Chance?</th>
+        <th scope="col">Underdog trending up by {{ tr.bar }} or more: it won</th>
+        <th scope="col">Compared with usual</th>
+        <th scope="col">This season so far ({{ p.season }})</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for t in tr.trends %}
+      <tr>
+        <th scope="row">{{ t.label }}</th>
+        <td>{{ t.beyond }}</td>
+        <td>{{ t.chance }}</td>
+        <td>{{ t.dogs }}</td>
+        <td>{{ t.standing }}</td>
+        <td>{{ t.current }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">"Trending up by {{ tr.bar }} or more" means the underdog's trend beat the favorite's by at least {{ tr.bar }} points a game, the same bar as the watch list's "Surging". The card's trend row is context: it is not one of the {{ p.statCount }} counted stats and never raises a flag.</p>
+</section>
+{% endif %}
+
 <section aria-labelledby="cohesion-heading" class="card insight">
   <h2 id="cohesion-heading">Does cohesion help?</h2>
   <h3>What the cohesion numbers mean</h3>

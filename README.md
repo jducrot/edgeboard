@@ -76,7 +76,11 @@ Every game that has not started shows:
     back to -3 for each newly-out key player, capped at -6.
 - **Full stats**, folded away until opened: the matchup table (records,
   each offense against the other team's defense, last 10 and streak,
-  rest), league ranks over the last 10 games, the cohesion table, and the
+  rest, and a trend row such as "+6.1 last 10, +2.0 season: up 4.1",
+  which compares each team's scoring margin over its last 10 games with
+  its season and says up, down, or steady in words. The trend is
+  context, not one of the 13 counted stats), league ranks over the last
+  10 games, the cohesion table, and the
   last-10 analytics (pace, ratings, shooting, turnovers, rebounding, free
   throw rate, and the 3-point profile). The Line check flags already carry
   the numbers that matter, so these are reference. Finished games keep
@@ -179,6 +183,12 @@ each scored only from what its card would have shown before tip-off.
   and a before-and-after table: the Line check with no injury
   adjustment, with the old 3-point rule, and with minutes missing, graded
   on the same games.
+- **Do hot and cold streaks matter?** Trends are measured in games, not
+  days. How closely the season, the last 10 games, and the last 3 games
+  each track the final margin, compared with the spread. Then each trend
+  (last 3 vs last 10, last 3 vs season, last 10 vs season): what it adds
+  beyond the spread, and how underdogs trending up by 3 or more points a
+  game did, with this season on its own.
 - **Does cohesion help?** What "average pair" and the cohesion gap mean,
   the cutoffs behind "large gap (top third)", a worked example, and the
   results by slice.
@@ -538,6 +548,10 @@ The tests cover:
   hurt in the last game costs his full share, only players listed Out
   count, the injury rate is learned only from earlier games, and the
   Line check takes the points off and says so.
+- Trends: a team's margins come only from games on earlier days and need
+  10 of them, the card's up, down, or steady matches its numbers, the
+  research finds a planted trend and calls noise noise, and its season
+  column counts only the latest season.
 - The Insights research: every game is scored only from earlier games,
   back-to-backs are judged on Eastern dates, the Line check replay follows
   the card's rules, upsets are compared with the usual rate at the same

@@ -2,7 +2,7 @@
 // formatted, so the template only lays them out.
 
 import { cohesionIndex, cohesionBacktest } from "../../lib/cohesion.mjs";
-import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS } from "../../lib/predictors.mjs";
+import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR } from "../../lib/predictors.mjs";
 import { upsetAnatomy } from "../../lib/anatomy.mjs";
 
 function anatomySection() {
@@ -128,6 +128,48 @@ function injurySection(inj) {
   };
 }
 
+function trendSection(trend) {
+  if (!trend) return null;
+  const r2 = (n) => (n == null ? "–" : n.toFixed(2));
+  const windows = trend.tracks.filter((t) => t.key !== "spread");
+  const spread = trend.tracks.find((t) => t.key === "spread");
+  const best = [...windows].sort((a, b) => b.r - a.r)[0];
+  const ordered = windows.every((t, i) => i === 0 || windows[i - 1].r >= t.r);
+  const findings = [];
+  findings.push(
+    `${ordered ? "The longer the window, the better it predicts" : `${best.label} predicts best`}: ${windows.map((t) => `${t.label.replace("Scoring margin, ", "")} ${r2(t.r)}`).join(", ")}.${spread.r > best.r ? ` The spread, at ${r2(spread.r)}, beats all three.` : ""}${ordered ? " A short stretch swings on one hot or cold shooting night." : ""}`,
+  );
+  const steady = trend.trends.filter((t) => t.steady && t.perPoint > 0);
+  if (steady.length) {
+    const t = steady[0];
+    findings.push(
+      `Beyond the spread, only "${t.label}" clears the chance bar: about ${t.perPoint.toFixed(2)} points per point of gap, so a team playing 5 points a game above that level gains about ${(5 * t.perPoint).toFixed(1)} points. With three trends tested, one can clear the bar by luck.`,
+    );
+  } else {
+    findings.push("Beyond the spread, no trend adds anything chance could not explain. The market already prices how teams are playing lately.");
+  }
+  const clear = trend.trends.filter((t) => t.dogs.standing === "Clearly more than usual");
+  findings.push(
+    clear.length
+      ? `As an upset sign, "${clear[0].label}" stands out: underdogs trending up won ${pct(clear[0].dogs.wonPct)} of ${count(clear[0].dogs.games)}, against ${pct(clear[0].dogs.usualPct)} usual.`
+      : `No trend helps spot upsets: underdogs trending up by ${TREND_BAR} or more points a game more than the favorite won about as often as any underdog at the same spread.`,
+  );
+  return {
+    games: count(trend.games),
+    bar: TREND_BAR,
+    findings,
+    tracks: trend.tracks.map((t) => ({ label: t.label, r: r2(t.r) })),
+    trends: trend.trends.map((t) => ({
+      label: t.label,
+      beyond: t.perPoint == null ? "–" : `${t.perPoint >= 0 ? "+" : ""}${t.perPoint.toFixed(2)} points`,
+      chance: t.steady ? "Too steady to be chance" : "Could be chance",
+      dogs: t.dogs.games ? `${pct(t.dogs.wonPct)} of ${count(t.dogs.games)} (usual ${pct(t.dogs.usualPct)})` : "–",
+      standing: t.dogs.games ? t.dogs.standing : "–",
+      current: seasonDogs(t.current),
+    })),
+  };
+}
+
 function watchSection(watch) {
   if (!watch?.signals?.length) return null;
   const covered = (t) => (t.atsGames ? `${pct(t.atsPct)} of ${count(t.atsGames)}` : "No games yet");
@@ -203,6 +245,7 @@ function predictorSection(study) {
     })),
     watch: watchSection(study.watch),
     injury: injurySection(study.injury),
+    trend: trendSection(study.trend),
     lineCheckVerdict: lineCheckVerdict(study.lineCheck),
     lineCheck: study.lineCheck.map((b) => ({
       label: b.label,

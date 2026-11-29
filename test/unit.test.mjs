@@ -920,3 +920,64 @@ test("research: the This season columns count only the latest season", () => {
   });
   assert.ok(lines.includes('This season so far, underdogs won 31.3% of 281 regular-season games, against 30.9% of 1,230 last regular season. The "This season" column below shows whether each lean is repeating. This season\'s numbers are still small, so read them as early signs only.'));
 });
+
+/* ------------------------------- trends ------------------------------- */
+
+test("trends: a team's margins come only from games before the day, and need 10 of them", () => {
+  // Team 1 wins its first 10 by 10 (season 2027, November 2026), then loses 3 by 20.
+  const games = series(13, (i) => i < 10).map((g, i) => (i >= 10 ? { ...g, homeScore: 90, awayScore: 110 } : g));
+  const { histories } = P.scoreGames(games);
+  const at = (i) => P.trendAt(histories, { teamId: "1", dateUtc: games[i].dateUtc });
+  assert.equal(at(9), null, "only 9 earlier games: no trend yet");
+  assert.deepEqual(at(10), { season: 10, last10: 10, last3: 10, games: 10 }, "the 11th game's own result is not counted");
+  const after = P.trendAt(histories, { teamId: "1", dateUtc: "2026-12-01T23:00:00Z" });
+  assert.equal(after.games, 13);
+  assert.equal(after.last3, -20);
+  assert.equal(after.last10, (7 * 10 - 3 * 20) / 10);
+});
+
+test("trends: the card row says up, down, or steady to match the numbers", async () => {
+  const { trendCell } = await import("../lib/trends.mjs");
+  assert.equal(trendCell({ last10: 6.1, season: 2 }), "+6.1 last 10, +2.0 season: up 4.1");
+  assert.equal(trendCell({ last10: -3, season: 1.5 }), "-3.0 last 10, +1.5 season: down 4.5");
+  assert.equal(trendCell({ last10: 2.4, season: 2 }), "+2.4 last 10, +2.0 season: steady", "within a point is steady");
+  assert.equal(trendCell(null), null);
+});
+
+test("trends: the research recovers a trend that really matters, and finds none in noise", () => {
+  // Team 1 hosts team 2 all season. In the first version, each game's margin
+  // follows the home team's last 3 games against its season; in the second,
+  // it is noise only.
+  const build = (k) => {
+    const margins = [];
+    // A seeded random sequence, so the test is the same every run. (A
+    // simple step pattern would repeat, and could fake or hide a trend.)
+    let seed = 12345;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    return Array.from({ length: 260 }, (_, i) => {
+      const noise = Math.round((random() - 0.5) * 24);
+      let m = noise;
+      if (margins.length >= 10) {
+        const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+        m = Math.round(noise + k * (avg(margins.slice(-3)) - avg(margins)));
+      }
+      margins.push(m);
+      return {
+        eventId: `t${i}`, season: 2027, dateUtc: new Date(Date.UTC(2026, 9, 1, 23) + i * 86_400_000).toISOString(),
+        homeId: "1", awayId: "2", homeScore: 100 + m, awayScore: 100, homeLine: i % 2 ? 2 : 4,
+      };
+    });
+  };
+  const real = P.evaluate(P.scoreGames(build(0.8))).trend.trends.find((t) => t.key === "l3s");
+  // The gap counts both teams, and team 2's trend is team 1's reversed, so
+  // a 0.8 effect per point of one team's trend is about 0.4 per point of gap.
+  assert.ok(real.perPoint > 0.25 && real.perPoint < 0.55, `recovers about 0.4 (got ${real.perPoint.toFixed(2)})`);
+  assert.equal(real.steady, true);
+  const none = P.evaluate(P.scoreGames(build(0))).trend.trends.find((t) => t.key === "l3s");
+  assert.equal(none.steady, false, `noise is not called real (got ${none.perPoint.toFixed(2)}, t ${none.t.toFixed(1)})`);
+  assert.equal(none.current.games, none.dogs.games, "one season: this season is all of it");
+  // Split the same games across two seasons: the season column counts only the later one.
+  const split = build(0).map((g, i) => (i < 130 ? { ...g, season: 2026 } : g));
+  const two = P.evaluate(P.scoreGames(split)).trend.trends.find((t) => t.key === "l3s");
+  assert.ok(two.current.games > 0 && two.current.games < two.dogs.games, `this season only (${two.current.games} of ${two.dogs.games})`);
+});

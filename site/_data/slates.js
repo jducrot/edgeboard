@@ -20,6 +20,7 @@ import { compareToSnapshot } from "../../lib/changes.mjs";
 import { cohesionIndex, lineupCohesion, cohesionBacktest, cohesionNote } from "../../lib/cohesion.mjs";
 import { predictorStudy, lineCheckNote } from "../../lib/predictors.mjs";
 import { minutesOut, minutesLine } from "../../lib/minutes.mjs";
+import { trendCell } from "../../lib/trends.mjs";
 import { sideFlags, withHistory, upsetAlert, rankFlags, COUNTED_TOTAL } from "../../lib/flags.mjs";
 import { watchFlags } from "../../lib/watchlist.mjs";
 import { upsetPotential } from "../../lib/potential.mjs";
@@ -693,6 +694,14 @@ export default async function () {
           odds,
         }) : null,
         analyticsRows: g.statusState === "pre" ? analyticsRows(awayStats, homeStats) : null,
+        // Scoring margin, last 10 against the season. Context, not counted.
+        trend: g.statusState === "pre" && study?.trendNow
+          ? (() => {
+              const away = trendCell(study.trendNow({ teamId: g.away.id, dateUtc: g.dateUtc }));
+              const home = trendCell(study.trendNow({ teamId: g.home.id, dateUtc: g.dateUtc }));
+              return away || home ? { away: away ?? "–", home: home ?? "–" } : null;
+            })()
+          : null,
         rankRows: g.statusState === "pre"
           ? rankRows(leagueRanks, g.away.id, g.home.id)
           : null,
