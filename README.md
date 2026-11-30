@@ -682,10 +682,23 @@ has a deadline, so a hanging connection cannot stall the app.
 
 ## Accessibility
 
-WCAG 2.2 A and AA are the baseline for every change. Every page passes
-axe-core (WCAG 2.0, 2.1, and 2.2 A and AA rules) with zero violations in
-light and dark schemes, and reflows without sideways scrolling at 320px
-(Success Criterion 1.4.10). The layout uses the full window: game cards
+WCAG 2.2 A and AA are the baseline for every change. The full audit, with
+every success criterion, the findings, and what it could not test, is in
+[docs/accessibility-audit.md](docs/accessibility-audit.md). Every page
+passes axe-core (WCAG 2.0, 2.1, and 2.2 A and AA rules) with zero
+violations in light and dark schemes, including the error pages, and
+reflows without sideways scrolling at 320px and at 200% zoom (Success
+Criteria 1.4.10 and 1.4.4). Because axe cannot see everything, the tests
+also check, on every page:
+
+- WCAG text spacing (1.4.12) at 320px and 1280px, with no content or
+  chart text lost.
+- Target size (2.5.8) with the spacing exception, as first seen and with
+  every disclosure open.
+- A Tab walk in both schemes: every control reached, with a visible focus
+  ring at 3:1 or better that nothing covers (2.1.1, 2.4.7, 2.4.11).
+- Chart text at 4.5:1 or better in both schemes (axe skips SVG text), and
+  every chart label inside its drawing. The layout uses the full window: game cards
 fill as many columns as fit (at least 32rem each), and the columns inside
 a card respond to the card's width, not the window's. With no JavaScript,
 every interaction is a normal form submission that loads a new page, so

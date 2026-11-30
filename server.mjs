@@ -360,7 +360,20 @@ function messagePage(title, body, backHref, backLabel) {
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<main class="shell">
+<a class="skip-link" href="#main">Skip to main content</a>
+<header class="site-header">
+  <div class="shell header-row">
+    <p class="brand"><a href="/">EdgeBoard</a></p>
+    <nav aria-label="Primary">
+      <ul class="nav-list">
+        <li><a href="/">Slate</a></li>
+        <li><a href="/review/">Review</a></li>
+        <li><a href="/insights/">Insights</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main" class="shell">
 <h1>${esc(title)}</h1>
 <p>${esc(body)}</p>
 <p><a href="${esc(backHref)}">${esc(backLabel)}</a></p>

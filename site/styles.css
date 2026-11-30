@@ -23,8 +23,10 @@
     --muted: #d4d4d8;
     --border: #3f3f46;
     --border-strong: #a1a1aa;
-    --accent: #4338ca;
-    --accent-contrast: #ffffff;
+    /* Light indigo with dark text, so buttons stand out from the dark card
+       (about 9:1) as well as carrying readable labels. */
+    --accent: #a5b4fc;
+    --accent-contrast: #18181b;
     --link: #a5b4fc;
     --movement: #fcd34d;
     --focus: #a5b4fc;
@@ -491,6 +493,10 @@ a {
   display: block;
   width: 100%;
   height: auto;
+  /* Text may show past the drawing's edge rather than be cut off, for
+     wider fonts and for readers who widen letter and word spacing
+     (WCAG 1.4.12). */
+  overflow: visible;
 }
 
 /* A chart that uses the card's full width. */

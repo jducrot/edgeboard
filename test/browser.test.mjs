@@ -91,12 +91,15 @@ test("a pick is saved in place, updated, and changes since it are flagged", asyn
   await page.waitForLoadState("networkidle");
   assert.match(await pick.locator("p").first().textContent(), /because Test update: road team is healthier\.$/);
 
-  // Simulate the line moving after the pick, then refresh.
+  // Simulate news after the pick, then refresh: the line moving (which
+  // counts only once a line is posted) and a player who has since left the
+  // injury report (which counts at any time of day).
   const db = new Database(path.join(sandbox.data, "edgeboard.db"));
   const row = db.prepare("SELECT id, snapshot_json FROM predictions WHERE game_id = ?").get(game.gameId);
   const snap = JSON.parse(row.snapshot_json);
   if (snap.odds) snap.odds.details = "XYZ -1.5";
   else snap.odds = { details: "XYZ -1.5" };
+  snap.homeInjuries = [...(snap.homeInjuries ?? []), { athlete: "Test Player", athleteId: "999999999", status: "Out" }];
   db.prepare("UPDATE predictions SET snapshot_json = ? WHERE id = ?").run(JSON.stringify(snap), row.id);
   db.close();
   await page.locator("footer button").click();
@@ -198,8 +201,11 @@ test("finished games you picked: a check for a correct pick, an X for a wrong on
 // Contrast between two computed colors ("rgb(r, g, b)"), per WCAG.
 function contrast(a, b) {
   const lum = (c) => {
+    // "rgb(r, g, b)" uses 0 to 255. "color(srgb r g b)", which color-mix()
+    // produces, uses 0 to 1.
+    const scale = /^color\(srgb/.test(c) ? 1 : 255;
     const [r, g, bl] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map((v) => {
-      const x = Number(v) / 255;
+      const x = Number(v) / scale;
       return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
     });
     return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
@@ -397,6 +403,29 @@ test("learning curve: picks graded from real finished games draw a named, readab
       assert.ok(await narrow.locator("svg.learning-narrow").isVisible(), "the narrow drawing on a phone");
       assert.ok(!(await narrow.locator("svg.learning-wide").isVisible()));
       await checkTextInside(narrow, "svg.learning-narrow");
+      // WCAG text spacing (1.4.12): no chart label is lost, at either width.
+      for (const width of [320, 1280]) {
+        const spaced = await browser.newContext({ bypassCSP: true, colorScheme: scheme, viewport: { width, height: 900 } });
+        const sp = await spaced.newPage();
+        await sp.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
+        await sp.addStyleTag({ content: "*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}" });
+        const lost = await sp.evaluate(() => {
+          const out = [];
+          if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push("page scrolls sideways");
+          for (const svg of document.querySelectorAll("svg.learning-chart, svg.confidence-chart")) {
+            const box = svg.getBoundingClientRect();
+            if (!box.width) continue;
+            const clips = getComputedStyle(svg).overflow !== "visible";
+            for (const t of svg.querySelectorAll("text")) {
+              const b = t.getBoundingClientRect();
+              if ((clips && (b.left < box.left || b.right > box.right)) || b.left < 0 || b.right > document.documentElement.clientWidth) out.push(`"${t.textContent}" lost`);
+            }
+          }
+          return out;
+        });
+        await spaced.close();
+        assert.deepEqual(lost, [], `${scheme} at ${width}px with WCAG text spacing`);
+      }
       await narrow.close();
     }
   } finally {
@@ -586,9 +615,11 @@ test("narrow screens: research tables scroll in a named box the keyboard can rea
   await context.close();
 });
 
-test("reflow: no sideways scrolling at 320px (WCAG 1.4.10)", async () => {
-  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+test("reflow: no sideways scrolling at 320px, or at 200% zoom (WCAG 1.4.10, 1.4.4)", async () => {
   const overflowing = [];
+  // 640px is a 1280px window at 200% zoom.
+  for (const width of [320, 640]) {
+  const page = await browser.newPage({ viewport: { width, height: 640 } });
   for (const p of await pages()) {
     await page.goto(server.base + p, { waitUntil: "networkidle" });
     await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
@@ -596,5 +627,207 @@ test("reflow: no sideways scrolling at 320px (WCAG 1.4.10)", async () => {
     if (scroll > client) overflowing.push(`${p}: ${scroll}px wide in a ${client}px window`);
   }
   await page.close();
+  }
   assert.deepEqual(overflowing, []);
+});
+
+// Shared by the checks below, injected into each page: colors, contrast,
+// the background behind an element, and a short description.
+const PAGE_HELPERS = `
+  window.__rgb = (c) => { const n = (c.match(/[\\d.]+/g) || []).map(Number); return /^color\\(srgb/.test(c) ? n.map((v, i) => (i < 3 ? v * 255 : v)) : n; };
+  window.__lum = (c) => { const [r, g, b] = __rgb(c).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  window.__ratio = (a, b) => { const [x, y] = [__lum(a), __lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  window.__bg = (el) => { for (let e = el; e; e = e.parentElement) { const a = __rgb(getComputedStyle(e).backgroundColor); if (a.length && (a.length < 4 || a[3] > 0.5)) return getComputedStyle(e).backgroundColor; } return getComputedStyle(document.body).backgroundColor; };
+  window.__desc = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).join(".") : "") + ' "' + (el.textContent || el.value || "").trim().replace(/\\s+/g, " ").slice(0, 40) + '"';
+  // Shown: a control whose every enclosing disclosure is open, except that
+  // a disclosure's own summary shows while the disclosure is closed.
+  window.__shown = (e) => {
+    for (let d = e.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) {
+      const ownSummary = e.tagName === "SUMMARY" && e.parentElement === d;
+      if (!d.open && !ownSummary) return false;
+    }
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  window.__controls = () => [...document.querySelectorAll("a[href], button, summary, input:not([type=hidden]), select, textarea, [tabindex='0']")].filter(__shown);
+`;
+
+test("text spacing: WCAG spacing loses no content on any page (1.4.12)", async () => {
+  const problems = [];
+  for (const width of [320, 1280]) {
+    // The pages forbid inline styles, so the spacing override needs that rule set aside.
+    const context = await browser.newContext({ bypassCSP: true, viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.addInitScript(PAGE_HELPERS);
+    for (const p of await pages()) {
+      await page.goto(server.base + p, { waitUntil: "networkidle" });
+      await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+      await page.addStyleTag({ content: "*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}" });
+      const found = await page.evaluate(() => {
+        const out = [];
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push(`scrolls sideways (${document.documentElement.scrollWidth}px)`);
+        for (const e of document.querySelectorAll("body *")) {
+          if (e.closest(".visually-hidden, .skip-link")) continue;
+          const cs = getComputedStyle(e);
+          if (!/hidden|clip/.test(cs.overflowX + cs.overflowY)) continue;
+          if ((e.scrollWidth > e.clientWidth + 1 && !e.matches(".table-scroll")) || e.scrollHeight > e.clientHeight + 1) out.push(`cut off: ${__desc(e)}`);
+        }
+        // Chart text: never clipped by its drawing, and never off the screen.
+        for (const svg of document.querySelectorAll("svg[viewBox]")) {
+          const box = svg.getBoundingClientRect();
+          if (!box.width) continue;
+          const clips = getComputedStyle(svg).overflow !== "visible";
+          for (const t of svg.querySelectorAll("text")) {
+            const b = t.getBoundingClientRect();
+            if ((clips && (b.left < box.left - 0.5 || b.right > box.right + 0.5)) || b.left < 0 || b.right > document.documentElement.clientWidth) out.push(`chart text lost: "${t.textContent}"`);
+          }
+        }
+        return out;
+      });
+      for (const f of found) problems.push(`${p} at ${width}px: ${f}`);
+    }
+    await context.close();
+  }
+  assert.deepEqual(problems, [], `\n${problems.join("\n")}`);
+});
+
+test("target size: every control is 24 by 24px or has the spacing to match (2.5.8)", async () => {
+  const problems = [];
+  for (const width of [320, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.addInitScript(PAGE_HELPERS);
+    for (const p of await pages()) {
+     // As first seen (disclosures closed), then with every disclosure open.
+     for (const opened of [false, true]) {
+      await page.goto(server.base + p, { waitUntil: "networkidle" });
+      if (opened) await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+      const small = await page.evaluate(() => {
+        const all = __controls();
+        return all
+          .filter((e) => {
+            const r = e.getBoundingClientRect();
+            if (r.width >= 24 && r.height >= 24) return false;
+            // Inline links in a sentence are exempt.
+            if (e.tagName === "A" && getComputedStyle(e).display === "inline" && /\S/.test((e.parentElement?.textContent || "").replace(e.textContent, ""))) return false;
+            // Spacing: a 24px circle on the target's center touches no other
+            // target, and no other undersized target's circle.
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            return all.some((o) => {
+              if (o === e || o.contains(e) || e.contains(o)) return false;
+              const b = o.getBoundingClientRect();
+              if (Math.hypot(Math.max(b.left - cx, 0, cx - b.right), Math.max(b.top - cy, 0, cy - b.bottom)) < 12) return true;
+              const small = b.width < 24 || b.height < 24;
+              return small && Math.hypot(b.left + b.width / 2 - cx, b.top + b.height / 2 - cy) < 24;
+            });
+          })
+          .map((e) => { const r = e.getBoundingClientRect(); return `${__desc(e)} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`; });
+      });
+      for (const f of small) problems.push(`${p} at ${width}px${opened ? ", details open" : ""}: ${f}`);
+     }
+    }
+    await page.close();
+  }
+  assert.deepEqual(problems, [], `\n${problems.join("\n")}`);
+});
+
+test("keyboard: Tab reaches every control, with a visible, contrasting, uncovered focus ring (2.1.1, 2.4.7, 2.4.11, 1.4.11)", async () => {
+  const problems = [];
+  for (const scheme of ["light", "dark"]) {
+    const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+    await page.addInitScript(PAGE_HELPERS);
+    for (const p of await pages()) {
+      await page.goto(server.base + p, { waitUntil: "networkidle" });
+      const expected = await page.evaluate(() => {
+        const list = __controls();
+        list.forEach((e, i) => e.setAttribute("data-tab-check", String(i)));
+        // A radio group (same name, same form) is one Tab stop.
+        const groups = new Map();
+        return list.filter((e) => {
+          if (e.type !== "radio") return true;
+          const names = groups.get(e.form) ?? new Set();
+          groups.set(e.form, names);
+          if (names.has(e.name)) return false;
+          names.add(e.name);
+          return true;
+        }).length;
+      });
+      const reached = new Set();
+      for (let i = 0; i < expected + 3; i++) {
+        await page.keyboard.press("Tab");
+        const f = await page.evaluate(() => {
+          const e = document.activeElement;
+          if (!e || e === document.body) return null;
+          e.scrollIntoView({ block: "center" });
+          const cs = getComputedStyle(e);
+          const r = e.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const ring = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2;
+          return {
+            id: e.getAttribute("data-tab-check"),
+            d: __desc(e),
+            ring,
+            contrast: ring ? __ratio(cs.outlineColor, __bg(e.parentElement)) : 0,
+            covered: !(top === e || e.contains(top) || top?.contains(e)),
+          };
+        });
+        if (!f) continue;
+        if (f.id !== null) reached.add(f.id);
+        if (!f.ring) problems.push(`${p} (${scheme}): no visible focus ring on ${f.d}`);
+        else if (f.contrast < 3) problems.push(`${p} (${scheme}): focus ring on ${f.d} at ${f.contrast.toFixed(2)}:1`);
+        if (f.covered) problems.push(`${p} (${scheme}): focused ${f.d} is covered`);
+      }
+      if (reached.size < expected) problems.push(`${p} (${scheme}): Tab reached ${reached.size} of ${expected} controls`);
+    }
+    await page.close();
+  }
+  assert.deepEqual([...new Set(problems)], [], `\n${[...new Set(problems)].join("\n")}`);
+});
+
+test("error pages: the same header, navigation, and skip link as every page, and no axe violations", async () => {
+  // The stylesheet exists once the first build has finished.
+  await request(server, "/review/");
+  const responses = [await request(server, "/no-such-page"), await postForm(server, "/predict", { gameId: "1", slateDate: "20260101", pick: "home", reasoning: "" })];
+  assert.deepEqual(responses.map((r) => r.status), [404, 400]);
+  for (const scheme of ["light", "dark"]) {
+    const context = await browser.newContext({ bypassCSP: true, colorScheme: scheme, viewport: { width: 320, height: 640 } });
+    const page = await context.newPage();
+    for (const r of responses) {
+      await page.route(server.base + "/error-check", (route) => route.fulfill({ body: r.body, contentType: "text/html" }));
+      await page.goto(server.base + "/error-check", { waitUntil: "networkidle" });
+      assert.equal(await page.locator("a.skip-link[href='#main']").count(), 1);
+      assert.equal(await page.locator("main#main h1").count(), 1);
+      assert.deepEqual(await page.locator("nav[aria-label=Primary] a").allTextContents(), ["Slate", "Review", "Insights"]);
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement.className), "skip-link", "the skip link is the first Tab stop");
+      assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 320);
+      await page.addScriptTag({ path: AXE });
+      const result = await page.evaluate((tags) => axe.run(document, { runOnly: { type: "tag", values: tags } }), WCAG_TAGS);
+      assert.deepEqual(result.violations.map((v) => v.id), [], `${scheme}: ${r.status} page`);
+      await page.unroute(server.base + "/error-check");
+    }
+    await context.close();
+  }
+});
+
+test("chart text contrast: every word in every chart at 4.5:1 or better, both schemes (1.4.3)", async () => {
+  const problems = [];
+  for (const scheme of ["light", "dark"]) {
+    const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+    await page.addInitScript(PAGE_HELPERS);
+    for (const p of await pages()) {
+      await page.goto(server.base + p, { waitUntil: "networkidle" });
+      await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+      const low = await page.evaluate(() =>
+        [...document.querySelectorAll("svg text")]
+          .filter((t) => t.getBoundingClientRect().width > 0)
+          .map((t) => ({ t: t.textContent, r: __ratio(getComputedStyle(t).fill, __bg(t.closest("svg"))) }))
+          .filter((x) => x.r < 4.5)
+          .map((x) => `"${x.t}" at ${x.r.toFixed(2)}:1`),
+      );
+      for (const l of low) problems.push(`${p} (${scheme}): ${l}`);
+    }
+    await page.close();
+  }
+  assert.deepEqual(problems, [], `\n${problems.join("\n")}`);
 });

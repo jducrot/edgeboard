@@ -1284,8 +1284,10 @@ test("charts: the forest plot puts zero at the usual rate, ranges around dots, r
     sig("Clear", 9, 5),
   ];
   const c = C.forestChart(signals);
-  assert.deepEqual(c.rows.map((r) => r.lines[0].text.split(" (")[0]), ["Clear", "Short", "A much longer signal label that cannot fit on"]);
-  assert.equal(c.rows[2].lines.length, 2, "a long label wraps");
+  assert.deepEqual(c.rows.map((r) => r.lines[0].text.split(" (")[0]), ["Clear", "Short", "A much longer signal label that"]);
+  assert.ok(c.rows[2].lines.length > 1, "a long label wraps");
+  assert.ok(c.rows.every((r) => r.lines.every((l) => l.text.length <= 34)), "every line short enough for wider spacing at 320px");
+  assert.equal(c.rows[2].lines.map((l) => l.text).join(" "), "A much longer signal label that cannot fit on one line at this width (-1.0)", "nothing lost in the wrap");
   const tick = (label) => c.ticks.find((t) => t.label === label).x;
   assert.equal(c.zero, tick("0"), "the usual-rate line sits at the 0 tick");
   assert.ok(Math.abs(tick("+5") - tick("0") - (tick("0") - tick("-5"))) < 0.2, "an even scale on both sides of zero");
