@@ -17,6 +17,19 @@ eleventyComputed:
 {{ side.name }} {{ side.score }}
 {%- endif -%}
 {%- endmacro %}
+{% macro sure() -%}
+{#- How sure: five radio buttons drawn as one row of segments. The radios
+    stay real (only see-through), so arrow keys and screen readers work as
+    usual. No default: every pick needs a deliberate confidence. -#}
+<fieldset class="sure">
+  <legend>How sure are you? <span class="scale">1 is a coin flip, 5 is a lock</span></legend>
+  <div class="seg">
+    {%- for n in [1, 2, 3, 4, 5] %}
+    <label><input type="radio" name="confidence" value="{{ n }}" required>{{ n }}</label>
+    {%- endfor %}
+  </div>
+</fieldset>
+{%- endmacro %}
 <h1>NBA slate: {{ slate.label }}</h1>
 
 <nav aria-label="Slate date" class="date-nav">
@@ -32,9 +45,156 @@ eleventyComputed:
 {% if slate.games.length == 0 %}
 <p>No NBA games on this date.</p>
 {% else %}
+{% if slate.board %}
+{% set board = slate.board %}
+<p class="slate-status">{{ board.games }} {% if board.games == 1 %}game{% else %}games{% endif %}, {{ board.picked }} picked · Updated {{ board.updated }} ET</p>
+<section id="glance" class="board" aria-labelledby="glance-heading" tabindex="-1">
+  <h2 id="glance-heading">Tonight at a glance</h2>
+  <p class="muted">Sorted into a reading order, not a prediction. Only the Upset Alert has a tested record.</p>
+  {#- Explicit roles keep this a table for screen readers when narrow
+      screens restyle its rows as stacked lines. -#}
+  <table class="glance" role="table" aria-labelledby="glance-heading">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">Tip-off</th>
+        <th scope="col" role="columnheader">Game</th>
+        <th scope="col" role="columnheader">Market</th>
+        <th scope="col" role="columnheader">Upset Potential</th>
+        <th scope="col" role="columnheader">Stats vs the line</th>
+        <th scope="col" role="columnheader">Minutes out</th>
+        <th scope="col" role="columnheader">Your pick</th>
+      </tr>
+    </thead>
+    {%- for gr in board.groups %}
+    <tbody role="rowgroup" class="glance-{{ gr.key }}">
+      <tr role="row" class="glance-group"><th scope="rowgroup" role="rowheader" colspan="7">{{ gr.label }} ({{ gr.rows.length }})</th></tr>
+      {%- for r in gr.rows %}
+      <tr role="row">
+        <td role="cell"><span class="lbl" aria-hidden="true">Tip-off</span>{{ r.tip }}</td>
+        <th scope="row" role="rowheader" class="glance-game"><span class="lbl" aria-hidden="true">Game</span><span><a href="#game-{{ r.id }}">{{ r.game }}</a>{% if r.why %}<span class="why">{{ r.why }}</span>{% endif %}</span></th>
+        <td role="cell"><span class="lbl" aria-hidden="true">Market</span>{{ r.market }}</td>
+        <td role="cell"><span class="lbl" aria-hidden="true">Upset Potential</span>{{ r.upset }}</td>
+        <td role="cell"><span class="lbl" aria-hidden="true">Stats vs the line</span>{{ r.stats }}</td>
+        <td role="cell"><span class="lbl" aria-hidden="true">Minutes out</span>{{ r.minutes }}</td>
+        <td role="cell"><span class="lbl" aria-hidden="true">Your pick</span>
+          {%- if r.pick %}<span class="saved">{{ r.pick }}</span>
+          {%- elif r.canQuick %}<label class="check"><input type="checkbox" name="game" value="{{ r.id }}" form="quick-{{ slate.ymd }}" checked>Pick {{ r.favorite }}</label>
+          {%- elif gr.key == "closer" %}<a href="#game-{{ r.id }}">Look closer<span class="visually-hidden"> at {{ r.game }}</span></a>
+          {%- elif gr.key == "closed" %}Closed
+          {%- elif r.market == "Even" %}Even line
+          {%- else %}No line yet{% endif %}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+    {%- endfor %}
+  </table>
+  {% if board.quickCount %}
+  <form id="quick-{{ slate.ymd }}" class="batch" method="post" action="/predict/quick" aria-labelledby="batch-heading">
+    <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
+    <input type="hidden" name="from" value="board">
+    <h3 id="batch-heading" class="visually-hidden">Pick the favorites in The rest</h3>
+    {{ sure() }}
+    <button type="submit" class="primary">Pick the checked favorites</button>
+    <p class="hint">One pick per checked game, each noted as "went with the market favorite". Picked games and games past tip-off are skipped.</p>
+  </form>
+  {% endif %}
+</section>
+<h2 class="visually-hidden">Game cards</h2>
+{% endif %}
+
 <ul class="card-grid" role="list">
   {%- for game in slate.games %}
   <li>
+    {% if game.view %}
+    {% set v = game.view %}
+    <article id="game-{{ game.id }}" aria-labelledby="game-{{ game.id }}-heading" class="card card-pre">
+      <h2 id="game-{{ game.id }}-heading">{{ game.heading }}</h2>
+      <p class="muted">{{ game.statusLine }}{% if v.move %} · {{ v.move }}{% endif %}</p>
+      {% if v.alert %}
+      <p class="alert-banner"><svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="20" height="20"><path d="M10 2.5 18.5 17h-17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 8v4.5M10 14.6v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span><strong>Upset Alert:</strong> {{ v.alert }}</span></p>
+      {% endif %}
+      {% if v.win %}
+      <div class="win">
+        <p class="win-labels"><span><span class="visually-hidden">Chance to win: </span>{{ v.abbr.away }} {{ v.win.away }}%</span><span>{{ v.abbr.home }} {{ v.win.home }}%</span></p>
+        <svg class="win-bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="{% if v.win.fav == 'away' %}win-fav{% else %}win-dog{% endif %}" x="0" y="0" width="{{ v.win.away }}" height="10"/><rect class="{% if v.win.fav == 'away' %}win-dog{% else %}win-fav{% endif %}" x="{{ v.win.away }}" y="0" width="{{ v.win.home }}" height="10"/><rect class="win-edge" x="0" y="0" width="100" height="10"/></svg>
+        <p class="win-source">Chance to win, from {{ v.provider }}. {{ v.market }}</p>
+      </div>
+      {% else %}
+      <p class="win-source">{{ v.market }} No moneylines posted yet.</p>
+      {% endif %}
+      <dl class="tiles">
+        {%- for t in v.tiles %}
+        <div class="tile"><dt>{{ t.label }}</dt><dd><span class="tile-big">{{ t.big }}</span><span class="tile-small">{{ t.small }}</span></dd></div>
+        {%- endfor %}
+      </dl>
+
+      {% if game.myPick %}
+      {# Saving a pick returns here (#pick-<id>); tabindex lets the browser move focus to it. #}
+      <div class="decide" id="pick-{{ game.id }}" tabindex="-1">
+        <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
+        <p class="your-pick"><strong>Your pick:</strong> {{ game.myPick.teamName }}, confidence {{ game.myPick.confidence }}.</p>
+        <p class="muted">{{ game.myPick.reasoning }} {{ game.myPick.savedNote }}.{% if game.canEdit %} You can change it under Change your pick until tip-off.{% endif %}</p>
+        {% if game.changes and game.changes.length %}
+        <details class="changes">
+          <summary>{{ game.changes.length }} {% if game.changes.length == 1 %}change{% else %}changes{% endif %} since your pick</summary>
+          <ul class="fact-list">
+            {%- for c in game.changes %}
+            <li>{{ c }}</li>
+            {%- endfor %}
+          </ul>
+        </details>
+        {% endif %}
+      </div>
+      {% elif game.canPredict %}
+      <form class="decide" method="post" action="/predict/quick" aria-labelledby="call-{{ game.id }}">
+        <input type="hidden" name="gameId" value="{{ game.id }}">
+        <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
+        <input type="hidden" name="from" value="card">
+        <input type="hidden" name="basis-away" value="{{ v.basis.away }}">
+        <input type="hidden" name="basis-home" value="{{ v.basis.home }}">
+        <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
+        <h3 id="call-{{ game.id }}">Your call</h3>
+        {{ sure() }}
+        <div class="pair">
+          <button type="submit" name="pick" value="away" class="pick-away"><span class="pick-team">Pick {{ v.abbr.away }}</span> <span class="pick-basis">{{ v.basisText.away }}</span></button>
+          <button type="submit" name="pick" value="home" class="pick-home"><span class="pick-team">Pick {{ v.abbr.home }}</span> <span class="pick-basis">{{ v.basisText.home }}</span></button>
+        </div>
+        <p class="hint">Under each team: what backs it tonight. Saving notes that with your pick. You can change it until tip-off.</p>
+      </form>
+      {% else %}
+      <div class="decide">
+        <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
+        <p>Picks are closed: the scheduled start time has passed.</p>
+      </div>
+      {% endif %}
+
+      <div class="disclosures">
+        <details class="more lean">
+          <summary>{{ v.lean }} <span class="preview">· {{ v.leanPreview }}</span></summary>
+          {% if game.lineCheck %}{% include "card/linecheck.njk" %}{% else %}<p>The Line check compares the stats with the market's spread, so it waits for a posted line.</p>{% endif %}
+        </details>
+        <details class="more">
+          <summary>Injuries and lineups <span class="preview">· {{ v.injPreview }}</span></summary>
+          {% include "card/lineups.njk" %}
+        </details>
+        <details class="more full-stats">
+          <summary>Full stats <span class="preview">· records, ranks, last 10, trend, rest</span></summary>
+          {% include "card/stats.njk" %}
+        </details>
+        {% if game.myPick and game.canEdit %}
+        <details class="more game-details">
+          <summary>Change your pick</summary>
+          {% include "card/update-form.njk" %}
+        </details>
+        {% elif game.canPredict %}
+        <details class="more">
+          <summary>Write your own pick and reasoning</summary>
+          {% include "card/pick-form.njk" %}
+        </details>
+        {% endif %}
+      </div>
+    </article>
+    {% else %}
     <article id="game-{{ game.id }}" aria-labelledby="game-{{ game.id }}-heading" class="card">
       {% if game.finalScore %}
       {# The winner is bold, and named in words for screen readers, so the
@@ -56,90 +216,7 @@ eleventyComputed:
       <p class="muted">No betting line posted yet.</p>
       {% endif %}
 
-      {% if game.lineCheck %}
-      {% set lc = game.lineCheck %}
-      {% if lc.potential %}
-      {% set up = lc.potential %}
-      <section aria-label="Upset Potential: {{ game.heading }}" class="upset-potential">
-        <p class="up-stat"><strong>Upset Potential:</strong> {{ up.dog }} {{ up.pct }}%, <span class="up-tier">{{ up.tier }}</span>{% if up.market != null %} <span class="muted">(market: {{ up.market }}%)</span>{% endif %}</p>
-        <details class="lc-more">
-          <summary>Why this number</summary>
-          <ul class="fact-list">
-            {%- for r in up.reasons %}
-            <li>{{ r }}</li>
-            {%- endfor %}
-          </ul>
-        </details>
-      </section>
-      {% endif %}
-      <section aria-label="Line check: {{ game.heading }}" class="linecheck">
-        <h3>Line check</h3>
-        {% if lc.alert %}
-        <details class="upset-alert">
-          <summary><svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="20" height="20"><path d="M10 2.5 18.5 17h-17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 8v4.5M10 14.6v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Upset Alert: {{ lc.alert.team }}</summary>
-          <ul class="fact-list">
-            {%- for r in lc.alert.reasons %}
-            <li>{{ r }}</li>
-            {%- endfor %}
-          </ul>
-        </details>
-        {% endif %}
-        <dl class="lc-margins">
-          <div><dt>Market</dt><dd>{{ lc.market }}</dd></div>
-          <div><dt>Stats</dt><dd>{{ lc.stats }}</dd></div>
-        </dl>
-        <p class="lc-verdict">{{ lc.verdict }}</p>
-        <div class="lc-sides">
-          {%- for col in [lc.away, lc.home] %}
-          <div>
-            <h4>Favors {{ col.abbr }} ({{ col.role }}{% if col.underdog %}, underdog{% endif %}): {{ col.counted }} of {{ col.total }} stats</h4>
-            {% if col.flags.length %}
-            {% if col.strong.length %}
-            <ul class="flags" role="list">
-              {%- for f in col.strong %}
-              <li><details class="flag"><summary>{{ f.label }}</summary><p>{{ f.detail }}</p></details></li>
-              {%- endfor %}
-            </ul>
-            {% endif %}
-            {% if col.weak.length %}
-            <p class="flags-weak-label">Weak:</p>
-            <ul class="flags" role="list">
-              {%- for f in col.weak %}
-              <li><details class="flag weak"><summary>{{ f.label }}</summary><p>{{ f.detail }}</p></details></li>
-              {%- endfor %}
-            </ul>
-            {% endif %}
-            {% else %}
-            <p class="muted">Nothing on the card.</p>
-            {% endif %}
-          </div>
-          {%- endfor %}
-        </div>
-        <p class="muted">Many of these stats measure the same thing, how well each team has been playing, so the counts are not separate pieces of evidence.</p>
-        <details class="lc-more">
-          <summary>How the stats number is built</summary>
-          <ul class="fact-list">
-            {%- for part in lc.parts %}
-            <li>{{ part | upperFirst }}.</li>
-            {%- endfor %}
-          </ul>
-          <p>{{ lc.meaning }}</p>
-          <p class="muted">Computed from season and recent scoring, home court, rest, and the minutes each team is missing tonight, nothing else. The market knows more than this model.</p>
-        </details>
-        {% if lc.uncertain.length %}
-        <details class="lc-more">
-          <summary>{{ lc.uncertain.length }} {% if lc.uncertain.length == 1 %}player{% else %}players{% endif %} uncertain</summary>
-          <ul class="fact-list">
-            {%- for u in lc.uncertain %}
-            <li>{{ u }}</li>
-            {%- endfor %}
-          </ul>
-          <p class="muted">Not priced into the stats number.</p>
-        </details>
-        {% endif %}
-        {% if lc.history %}<p class="muted">{{ lc.history }}</p>{% endif %}
-      </section>
-      {% endif %}
+      {% include "card/linecheck.njk" %}
 
       {% if game.myPick %}
       {# Saving a pick returns here (#pick-<id>); tabindex lets the browser move focus to it. #}
@@ -192,260 +269,19 @@ eleventyComputed:
       {# Pregame and live cards fold the stat tables away: the Line check flags carry
          their numbers. Finished cards keep them open. #}
       {% if not game.isFinal %}<details class="full-stats"><summary>Full stats</summary>{% endif %}
-      <table>
-        <caption class="visually-hidden">Season form comparison for {{ game.away.displayName }} and {{ game.home.displayName }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Signal</th>
-            <th scope="col">{{ game.away.abbreviation }} (away)</th>
-            <th scope="col">{{ game.home.abbreviation }} (home)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">Record</th>
-            <td>{{ game.away.record or "–" }}</td>
-            <td>{{ game.home.record or "–" }}</td>
-          </tr>
-          <tr>
-            <th scope="row">Offense vs their defense</th>
-            <td>{{ game.awayMatchup }}</td>
-            <td>{{ game.homeMatchup }}</td>
-          </tr>
-          <tr>
-            <th scope="row">Last 10 / streak</th>
-            <td>{{ game.awayLastTen }}</td>
-            <td>{{ game.homeLastTen }}</td>
-          </tr>
-          {% if game.trend %}
-          <tr>
-            <th scope="row">Trend: points per game, last 10 vs season</th>
-            <td>{{ game.trend.away }}</td>
-            <td>{{ game.trend.home }}</td>
-          </tr>
-          {% endif %}
-          <tr>
-            <th scope="row">Rest</th>
-            <td>{{ game.awayRest }}</td>
-            <td>{{ game.homeRest }}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      {% if game.rankRows %}
-      <h3>League rank, last 10 games (of {{ game.rankRows.of }})</h3>
-      <table>
-        <caption class="visually-hidden">League rank over the last 10 games for {{ game.away.displayName }} and {{ game.home.displayName }}, where 1st is best</caption>
-        <thead>
-          <tr>
-            <th scope="col">Team strength</th>
-            <th scope="col">{{ game.away.abbreviation }} (away)</th>
-            <th scope="col">{{ game.home.abbreviation }} (home)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {%- for row in game.rankRows.rows %}
-          <tr>
-            <th scope="row">{{ row.label }}</th>
-            <td>{{ row.away }}</td>
-            <td>{{ row.home }}</td>
-          </tr>
-          {%- endfor %}
-        </tbody>
-      </table>
-      <p class="muted">1st is best. Whole team, not just the starters.</p>
-      {% endif %}
-
-      {% if game.cohesion %}
-      <h3>Cohesion</h3>
-      <table>
-        <caption class="visually-hidden">How long each team's projected starters have played together</caption>
-        <thead>
-          <tr>
-            <th scope="col">Projected starters</th>
-            <th scope="col">{{ game.away.abbreviation }} (away)</th>
-            <th scope="col">{{ game.home.abbreviation }} (home)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {%- for row in game.cohesion.rows %}
-          <tr>
-            <th scope="row">{{ row.label }}</th>
-            <td>{{ row.away }}</td>
-            <td>{{ row.home }}</td>
-          </tr>
-          {%- endfor %}
-        </tbody>
-      </table>
-      {% if game.cohesion.note %}<p>{{ game.cohesion.note }}</p>{% endif %}
-      <p class="muted">Counts cover last season and this one, playoffs included.{% if game.cohesion.typicalPair %} A typical lineup's average pair this season: {{ game.cohesion.typicalPair }}.{% endif %} <a href="/insights/">Has cohesion predicted results?</a></p>
-      {% endif %}
-
-      {% if game.analyticsRows %}
-      <h3>Last 10 analytics</h3>
-      <table>
-        <caption class="visually-hidden">Last ten games analytics for {{ game.away.displayName }} and {{ game.home.displayName }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Signal</th>
-            <th scope="col">{{ game.away.abbreviation }} (away)</th>
-            <th scope="col">{{ game.home.abbreviation }} (home)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {%- for row in game.analyticsRows %}
-          <tr>
-            <th scope="row">{{ row.label }}</th>
-            <td>{{ row.away }}</td>
-            <td>{{ row.home }}</td>
-          </tr>
-          {%- endfor %}
-        </tbody>
-      </table>
-      <p class="muted">Possession-adjusted, from each team's last 10 box scores. Opponent 3-point % is mostly luck and tends to regress.</p>
-      {% endif %}
+      {% include "card/stats.njk" %}
       {% if not game.isFinal %}</details>{% endif %}
 
-      {% if not game.isFinal %}
-      <div class="injury-cols">
-        {%- for side in [
-          { nickname: game.away.shortDisplayName, starters: game.awayStarters, group: game.awayStartersGroup, unaccounted: game.awayUnaccounted },
-          { nickname: game.home.shortDisplayName, starters: game.homeStarters, group: game.homeStartersGroup, unaccounted: game.homeUnaccounted }
-        ] %}
-        <section>
-          <h3>{{ side.nickname }} starters</h3>
-          {% if side.group %}<p><strong>{{ side.group }}</strong></p>{% endif %}
-          {% if side.starters %}
-          <ul>
-            {%- for s in side.starters %}
-            <li>
-              <strong>{{ s.name }}</strong>{% if s.pos %} ({{ s.pos }}){% endif %}
-              {% if s.projected %}<br>Projected to start in place of an injured starter{% elif s.newToLineup %}<br>Recently entered the starting lineup, often injury cover{% endif %}
-              {% if s.gtdNote %}<br>{{ s.gtdNote | upperFirst }}{% endif %}
-              {% if s.absenceNote %}<br><strong>{{ s.absenceNote | upperFirst }}</strong>{% endif %}
-              {% if s.changedNote %}<br><span class="changed">{{ s.changedNote }}</span>{% endif %}
-              {% if s.trend %}<br>{{ s.trend }}{% endif %}
-              {% if s.indexLine %}<br>{{ s.indexLine }}{% endif %}
-            </li>
-            {%- endfor %}
-          </ul>
-          {% if side.unaccounted and side.unaccounted.length %}
-          <p class="fact-lead"><strong>Also unaccounted for:</strong></p>
-          <ul class="fact-list">
-            {%- for u in side.unaccounted %}
-            <li>{{ u.name }} {{ u.note }}.</li>
-            {%- endfor %}
-          </ul>
-          </p>
-          {% endif %}
-          <p class="muted">100 is league average</p>
-          {% else %}
-          <p>Not enough completed games to read a {{ side.nickname }} lineup yet.</p>
-          {% endif %}
-        </section>
-        {%- endfor %}
-        {%- for side in [
-          { nickname: game.away.shortDisplayName, inj: game.awayInjuries },
-          { nickname: game.home.shortDisplayName, inj: game.homeInjuries }
-        ] %}
-        <div>
-          {% if side.inj.count == 0 %}
-          <p>No {{ side.nickname }} injuries listed.</p>
-          {% else %}
-          {% if side.inj.minutesLine %}<p class="minutes-out">{{ side.nickname }}: {{ side.inj.minutesLine }}</p>{% endif %}
-          <details>
-            <summary>{{ side.inj.count }} {{ side.nickname }} {% if side.inj.count == 1 %}injury{% else %}injuries{% endif %}{% if side.inj.changedCount %} ({{ side.inj.changedCount }} changed since your pick){% endif %}</summary>
-            <ul>
-              {%- for i in side.inj.all %}
-              <li>
-                <strong>{{ i.athlete }}</strong>{% if i.position %} ({{ i.position }}){% endif %}: {{ i.status }}{% if i.returnNote %} {{ i.returnNote }}{% endif %}
-                {% if i.changedNote %}<br><span class="changed">{{ i.changedNote }}</span>{% endif %}
-                {% if i.value %}<br>{{ i.value }}{% endif %}
-                {% if i.context %}<br>{{ i.context }}{% endif %}
-                {% if i.comment %}<br>{{ i.comment }}{% endif %}
-              </li>
-              {%- endfor %}
-            </ul>
-          </details>
-          {% endif %}
-        </div>
-        {%- endfor %}
-      </div>
-      {% endif %}
+      {% include "card/lineups.njk" %}
 
       {% if game.collapseDetails %}
-        {% if game.canEdit %}
-        <form method="post" action="/predict/update" class="predict-form">
-          <input type="hidden" name="predictionId" value="{{ game.myPick.id }}">
-          <input type="hidden" name="gameId" value="{{ game.id }}">
-          <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
-          <h3>Update your pick</h3>
-          <fieldset>
-            <legend>Who wins?</legend>
-            <label>
-              <input type="radio" name="pick" value="away" required{% if game.myPick.pick == "away" %} checked{% endif %}>
-              {{ game.away.displayName }} (away)
-            </label>
-            <label>
-              <input type="radio" name="pick" value="home" required{% if game.myPick.pick == "home" %} checked{% endif %}>
-              {{ game.home.displayName }} (home)
-            </label>
-          </fieldset>
-          <div class="field">
-            <label for="confidence-edit-{{ game.id }}">Confidence (1 = coin flip, 5 = lock)</label>
-            <select id="confidence-edit-{{ game.id }}" name="confidence" required>
-              {%- for n in [1, 2, 3, 4, 5] %}
-              <option value="{{ n }}"{% if game.myPick.confidence == n %} selected{% endif %}>{{ n }}</option>
-              {%- endfor %}
-            </select>
-          </div>
-          <div class="field">
-            <label for="reasoning-edit-{{ game.id }}">Reasoning (required, this is what the retrospective checks)</label>
-            <textarea id="reasoning-edit-{{ game.id }}" name="reasoning" rows="3" required minlength="10">{{ game.myPick.reasoning }}</textarea>
-          </div>
-          <button type="submit">Update my pick</button>
-          <p class="muted">Updating refreshes the snapshot of the game data, so changes are measured from your latest decision.</p>
-        </form>
-        {% endif %}
+        {% include "card/update-form.njk" %}
       </details>
       {% elif game.canPredict %}
-      <form method="post" action="/predict" class="predict-form">
-        <input type="hidden" name="gameId" value="{{ game.id }}">
-        <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
-        <h3>Log a prediction</h3>
-        <fieldset>
-          <legend>Who wins?</legend>
-          <label>
-            <input type="radio" name="pick" value="away" required>
-            {{ game.away.displayName }} (away)
-          </label>
-          <label>
-            <input type="radio" name="pick" value="home" required>
-            {{ game.home.displayName }} (home)
-          </label>
-        </fieldset>
-        <div class="field">
-          {# No default: every pick needs a deliberate confidence, or the
-             track record cannot tell what your confidence means. #}
-          <label for="confidence-{{ game.id }}">Confidence (1 = coin flip, 5 = lock)</label>
-          <select id="confidence-{{ game.id }}" name="confidence" required>
-            <option value="" selected>Choose 1 to 5</option>
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="reasoning-{{ game.id }}">Reasoning (required, this is what the retrospective checks)</label>
-          <textarea id="reasoning-{{ game.id }}" name="reasoning" rows="3" required minlength="10"></textarea>
-        </div>
-        <button type="submit">Save prediction and snapshot inputs</button>
-        <p class="muted">Saving keeps you on this page. Your pick appears on this card, and you can update it until tip-off.</p>
-      </form>
+      {% include "card/pick-form.njk" %}
       {% endif %}
     </article>
+    {% endif %}
   </li>
   {%- endfor %}
 </ul>

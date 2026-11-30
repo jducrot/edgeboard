@@ -59,6 +59,9 @@ test("a pick is saved in place, updated, and changes since it are flagged", asyn
   });
 
   await page.goto(server.base + game.path, { waitUntil: "networkidle" });
+  // The full form sits in the card's last disclosure, opened by keyboard.
+  await page.locator(`#game-${game.gameId} details:has(form.predict-form) > summary`).focus();
+  await page.keyboard.press("Enter");
   const form = page.locator(`form.predict-form:has(input[name=gameId][value="${game.gameId}"])`);
   // No confidence is chosen for you, and there is no margin field.
   assert.equal(await form.locator("select[name=confidence]").inputValue(), "", "no default confidence");
@@ -76,8 +79,10 @@ test("a pick is saved in place, updated, and changes since it are flagged", asyn
   assert.equal(url.pathname, game.path, "stays on the slate");
   assert.equal(url.hash, `#pick-${game.gameId}`, "returns to the game's card");
   const pick = page.locator(`#pick-${game.gameId}`);
-  assert.match(await pick.locator("p").first().textContent(), /^Your pick: [^0-9]+ because Test: home team has the rest edge\.$/);
+  assert.match(await pick.locator(".your-pick").textContent(), /^Your pick: [^0-9]+, confidence 4\.$/);
+  assert.match(await pick.locator(".muted").first().textContent(), /^Test: home team has the rest edge /);
   const details = page.locator(`#game-${game.gameId} details.game-details`);
+  assert.equal(await details.locator(":scope > summary").textContent(), "Change your pick");
   assert.equal(await details.evaluate((d) => d.open), false, "details start collapsed");
 
   // Update through the form inside the disclosure, opened by keyboard.
@@ -89,7 +94,7 @@ test("a pick is saved in place, updated, and changes since it are flagged", asyn
   await update.locator("textarea").fill("Test update: road team is healthier");
   await update.locator("button[type=submit]").click();
   await page.waitForLoadState("networkidle");
-  assert.match(await pick.locator("p").first().textContent(), /because Test update: road team is healthier\.$/);
+  assert.match(await pick.locator(".muted").first().textContent(), /^Test update: road team is healthier /);
 
   // Simulate news after the pick, then refresh: the line moving (which
   // counts only once a line is posted) and a player who has since left the
@@ -105,10 +110,109 @@ test("a pick is saved in place, updated, and changes since it are flagged", asyn
   await page.locator("footer button").click();
   await page.waitForLoadState("networkidle");
   await page.goto(server.base + game.path, { waitUntil: "networkidle" });
-  const summary = await page.locator(`#game-${game.gameId} details.game-details > summary`).textContent();
-  assert.match(summary, /View game details \(\d+ changes? since your pick\)/);
+  const summary = await page.locator(`#pick-${game.gameId} details.changes > summary`).textContent();
+  assert.match(summary, /^\d+ changes? since your pick$/);
 
   assert.deepEqual(securityErrors, [], "the browser safety rules must not break the page");
+  await page.close();
+});
+
+test("quick picks: confidence by arrow keys with a visible focus ring, then one team button saves the pick", async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  let form = null;
+  for (const p of await slatePaths(server)) {
+    await page.goto(server.base + p, { waitUntil: "networkidle" });
+    if (await page.locator("form.decide").count()) {
+      form = page.locator("form.decide").first();
+      break;
+    }
+  }
+  if (!form) {
+    await page.close();
+    return t.skip("no games open for picks on the current slates");
+  }
+  const gameId = await form.locator("input[name=gameId]").inputValue();
+  // The two team buttons look the same: neither is styled as the one to press.
+  const looks = await form.locator(".pair button").evaluateAll((bs) => bs.map((b) => { const c = getComputedStyle(b); return [c.backgroundColor, c.borderColor, c.color, b.getBoundingClientRect().width].join(); }));
+  assert.equal(looks.length, 2);
+  assert.equal(looks[0], looks[1], "both team buttons have the same colors and width");
+  assert.match(await form.locator(".pick-away").textContent(), /^Pick [A-Z]+ \S/, "each names its team and what backs it");
+  // Without a confidence, the browser refuses to send it.
+  await form.locator(".pick-away").click();
+  assert.equal(new URL(page.url()).hash, "", "not sent without a confidence");
+  // Arrow keys move through the five, and the focused one shows a ring.
+  const radios = form.locator(".seg input");
+  assert.equal(await radios.count(), 5);
+  await radios.first().focus();
+  await page.keyboard.press("Space");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  assert.equal(await form.locator(".seg input:checked").inputValue(), "4");
+  const ring = await form.locator(".seg label:has(input:checked)").evaluate((l) => { const c = getComputedStyle(l); return [c.outlineStyle, parseFloat(c.outlineWidth)]; });
+  assert.deepEqual(ring, ["solid", 3], "the focused segment shows a 3px ring");
+  const fill = await form.locator(".seg label:has(input:checked)").evaluate((l) => [getComputedStyle(l).backgroundColor, getComputedStyle(l.nextElementSibling ?? l.previousElementSibling).backgroundColor]);
+  assert.notEqual(fill[0], fill[1], "the chosen segment is filled");
+  await form.locator(".pick-home").click();
+  await page.waitForLoadState("networkidle");
+  assert.equal(new URL(page.url()).hash, `#pick-${gameId}`, "returns to the card");
+  const pick = page.locator(`#pick-${gameId}`);
+  assert.match(await pick.locator(".your-pick").textContent(), /^Your pick: .+, confidence 4\.$/);
+  assert.match(await pick.locator(".muted").first().textContent(), /^Quick pick: /);
+  await page.close();
+});
+
+test("the board: a named table at every width, its groups, and the bulk pick of favorites", async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  let found = null;
+  for (const p of await slatePaths(server)) {
+    await page.goto(server.base + p, { waitUntil: "networkidle" });
+    if (await page.locator("#glance").count()) {
+      found = p;
+      break;
+    }
+  }
+  if (!found) {
+    await page.close();
+    return t.skip("no slate with games still to play");
+  }
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const table = page.getByRole("table", { name: "Tonight at a glance" });
+    assert.equal(await table.count(), 1, `a table named by its heading at ${width}px`);
+    assert.equal(await table.getByRole("columnheader").count(), 7, `seven column headers at ${width}px`);
+    const rows = await table.locator("tbody tr:not(.glance-group)").count();
+    assert.equal(await table.getByRole("rowheader").count(), rows + (await table.locator(".glance-group").count()), "each game row is headed by its game");
+  }
+  // Chromium keeps table semantics when CSS restacks the rows, but Safari
+  // drops them, so the markup must name every part's role itself.
+  const missing = await page.locator("table.glance").evaluate((t) => {
+    const want = [["table", "table"], ["thead, tbody", "rowgroup"], ["tr", "row"], ["thead th", "columnheader"], ["tbody th", "rowheader"], ["td", "cell"]];
+    const bad = [];
+    for (const [sel, role] of want) for (const e of t.matches(sel) ? [t] : t.querySelectorAll(sel)) if (e.getAttribute("role") !== role) bad.push(`${sel} without role=${role}`);
+    return [...new Set(bad)];
+  });
+  assert.deepEqual(missing, [], "explicit table roles on every part");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const groups = await page.locator(".glance-group th").allTextContents();
+  for (const g of groups) assert.match(g, /^(Worth a closer look|The rest|Started or finished) \(\d+\)$/);
+  const boxes = page.locator('#glance input[type=checkbox][name=game]');
+  const n = await boxes.count();
+  if (!n) {
+    await page.close();
+    return t.skip("no game in The rest with a posted favorite");
+  }
+  for (let i = 0; i < n; i++) assert.equal(await boxes.nth(i).isChecked(), true, "boxes start checked");
+  for (let i = 1; i < n; i++) await boxes.nth(i).uncheck();
+  const id = await boxes.first().getAttribute("value");
+  const label = (await boxes.first().locator("xpath=..").textContent()).trim();
+  await page.locator(".batch .seg label").nth(1).click();
+  await page.locator(".batch button[type=submit]").click();
+  await page.waitForLoadState("networkidle");
+  if (new URL(page.url()).hash === "#glance") {
+    const cell = page.locator(`#glance tr:has(a[href="#game-${id}"]) td`).last();
+    assert.match(await cell.textContent(), new RegExp(`${label.replace("Pick ", "")}, saved`), "the board shows the saved favorite");
+  } else {
+    assert.match(await page.locator("main").textContent(), /picks? saved|skipped|picked/i, "a page lists what was saved and skipped");
+  }
   await page.close();
 });
 
@@ -475,6 +579,8 @@ test("Line check: flags by side open from the keyboard, and any Upset Alert says
   let checked = 0;
   for (const p of await slatePaths(server)) {
     await page.goto(server.base + p, { waitUntil: "networkidle" });
+    // On pregame cards the Line check sits in the "Why the stats lean" disclosure.
+    await page.evaluate(() => document.querySelectorAll("details.lean").forEach((d) => (d.open = true)));
     for (const lc of await page.locator("section.linecheck").all()) {
       checked++;
       const sides = await lc.locator("h4").allTextContents();
@@ -528,6 +634,11 @@ test("Line check: flags by side open from the keyboard, and any Upset Alert says
     }
   }
   const first = page.locator("section.linecheck details.flag").first();
+  const why = first.locator("xpath=ancestor::details[contains(@class, 'lean')]");
+  if ((await why.count()) && !(await why.evaluate((d) => d.open))) {
+    await why.locator(":scope > summary").focus();
+    await page.keyboard.press("Enter");
+  }
   await first.locator("summary").focus();
   await page.keyboard.press("Enter");
   assert.equal(await first.evaluate((d) => d.open), true, "Enter opens a flag");
@@ -639,6 +750,9 @@ const PAGE_HELPERS = `
   window.__ratio = (a, b) => { const [x, y] = [__lum(a), __lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   window.__bg = (el) => { for (let e = el; e; e = e.parentElement) { const a = __rgb(getComputedStyle(e).backgroundColor); if (a.length && (a.length < 4 || a[3] > 0.5)) return getComputedStyle(e).backgroundColor; } return getComputedStyle(document.body).backgroundColor; };
   window.__desc = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).join(".") : "") + ' "' + (el.textContent || el.value || "").trim().replace(/\\s+/g, " ").slice(0, 40) + '"';
+  // Screen-reader-only: inside a box clipped to 1px or less, like the
+  // board's column headers on narrow screens.
+  window.__srOnly = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); if (r.width <= 1 && r.height <= 1 && (cs.overflow === "hidden" || cs.clipPath !== "none")) return true; } return false; };
   // Shown: a control whose every enclosing disclosure is open, except that
   // a disclosure's own summary shows while the disclosure is closed.
   window.__shown = (e) => {
@@ -667,7 +781,7 @@ test("text spacing: WCAG spacing loses no content on any page (1.4.12)", async (
         const out = [];
         if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push(`scrolls sideways (${document.documentElement.scrollWidth}px)`);
         for (const e of document.querySelectorAll("body *")) {
-          if (e.closest(".visually-hidden, .skip-link")) continue;
+          if (e.closest(".visually-hidden, .skip-link") || __srOnly(e)) continue;
           const cs = getComputedStyle(e);
           if (!/hidden|clip/.test(cs.overflowX + cs.overflowY)) continue;
           if ((e.scrollWidth > e.clientWidth + 1 && !e.matches(".table-scroll")) || e.scrollHeight > e.clientHeight + 1) out.push(`cut off: ${__desc(e)}`);

@@ -741,6 +741,29 @@ test("track record: you against the market and the stats, by confidence, side, a
   assert.deepEqual([t.againstSpread.right, t.againstSpread.games], [2, 4]);
 });
 
+test("track record: quick picks against written-out ones, and by what backed them", async () => {
+  const { trackRecord } = await import("../lib/trackrecord.mjs");
+  const game = { home: { abbreviation: "CLE" }, away: { abbreviation: "DAL" } };
+  const row = (quickPick, right) => ({
+    pick: "home", confidence: 3, line_at_prediction: "CLE -5",
+    snapshot_json: JSON.stringify({ game, ...(quickPick ? { quickPick } : {}) }),
+    reconciled_at_utc: "x", final_home_score: right ? 110 : 90, final_away_score: 100, pick_correct: right ? 1 : 0,
+  });
+  const t = trackRecord([
+    row({ from: "card", basis: ["market", "stats"] }, true),
+    row({ from: "board", basis: ["market"] }, false),
+    row({ from: "card", basis: [] }, true),
+    row({ from: "card", basis: ["alert", "bogus"] }, false),
+    row(null, true),
+  ]);
+  assert.deepEqual([t.quick.right, t.quick.games], [2, 4]);
+  assert.deepEqual([t.written.right, t.written.games], [1, 1]);
+  const by = Object.fromEntries(t.byBasis.map((b) => [b.basis, [b.right, b.games]]));
+  assert.deepEqual(by, { alert: [0, 1], market: [1, 2], stats: [1, 1], none: [1, 1] });
+  // The spread still reads from the same parser as the cards.
+  assert.deepEqual([t.favorite.right, t.favorite.games], [3, 5]);
+});
+
 /* -------------------------------- charts ------------------------------- */
 
 test("confidence chart: bars match the record, empty levels have none, the promise runs 50% to 100%", async () => {
@@ -1323,4 +1346,109 @@ test("charts: the stack chart and the calibration chart place dots, ranges, and 
   assert.notEqual(c.dots[0].ring, null);
   assert.equal(c.dots[1].ring, null, "no ring without 30 games");
   assert.equal(C.calibrationSummary(tiers), "Calibration chart: Low and High sit on the line, within chance; Moderate sits below it: predicted 32%, won 26%.");
+});
+
+/* ----------------------- the slate's answer-first view ----------------------- */
+
+const V = await import("../lib/slateview.mjs");
+const SG = { home: { abbreviation: "SAC" }, away: { abbreviation: "MIN" } };
+const SA = { away: "MIN", home: "SAC" };
+
+test("slate view: the favorite and win chance come from the posted line and moneylines", () => {
+  assert.equal(V.homeSpread("MIN -9.5", SG), -9.5);
+  assert.equal(V.homeSpread("SAC -2", SG), 2);
+  assert.equal(V.favoriteSide("MIN -9.5", SG), "away");
+  assert.equal(V.favoriteSide("SAC -2", SG), "home");
+  for (const d of ["EVEN", "", null, "BOS -3"]) assert.equal(V.favoriteSide(d, SG), null, `${d} has no favorite here`);
+  // -400 / +320: 80% and 23.8% before the cut, 77% / 23% after.
+  assert.deepEqual(V.winChance({ awayMoneyline: -400, homeMoneyline: 320 }), { away: 77, home: 23 });
+  assert.equal(V.winChance({ awayMoneyline: null, homeMoneyline: 320 }), null);
+});
+
+test("slate view: stats against the line, in words for the card and the board", () => {
+  assert.deepEqual(V.statsVsLine(-15, -9.5, SA), { big: "MIN by 15", small: "5.5 more than the market", short: "MIN by 15, 5.5 more", agree: false });
+  assert.deepEqual(V.statsVsLine(-8, -9.5, SA), { big: "MIN by 8", small: "1.5 less than the market", short: "Agree", agree: true });
+  assert.deepEqual(V.statsVsLine(-9.4, -9.5, SA), { big: "MIN by 9.5", small: "the same as the market", short: "Agree", agree: true });
+  assert.equal(V.statsVsLine(2, -9.5, SA).short, "SAC by 2, against the market");
+  assert.equal(V.statsVsLine(null, -9.5, SA), null);
+});
+
+test("slate view: the bottom line follows fixed rules from the card's numbers", () => {
+  const base = { abbr: SA, marketHome: -9.5, win: { away: 76, home: 24 } };
+  assert.equal(
+    V.bottomLine({ ...base, statsHome: -15, potentialPct: 23 }),
+    "MIN is a heavy favorite, and the stats like MIN even more. SAC wins a game like this about 1 time in 4.",
+  );
+  assert.equal(V.bottomLine({ ...base, statsHome: -8 }), "MIN is a heavy favorite, and the stats agree.");
+  assert.equal(V.bottomLine({ ...base, statsHome: -5 }), "MIN is a heavy favorite, but the stats see it closer.");
+  assert.equal(V.bottomLine({ ...base, statsHome: null }), "MIN is a heavy favorite.");
+  assert.equal(
+    V.bottomLine({ ...base, win: { away: 69, home: 31 }, statsHome: -2, signals: ["alert", "injuries", "line"], potentialPct: 30 }),
+    "MIN is the favorite, but the Upset Alert, the injuries, and the line move point toward SAC. SAC wins a game like this about 1 time in 3.",
+  );
+  assert.equal(V.bottomLine({ ...base, win: { away: 57, home: 43 }, signals: ["stats"] }), "MIN is a slight favorite, but the stats point toward SAC.");
+  assert.equal(V.bottomLine({ ...base, signals: ["line"] }), "MIN is a heavy favorite, but the line move points toward SAC.");
+  assert.equal(
+    V.bottomLine({ ...base, marketHome: -3.5, win: { away: 54, home: 46 }, statsHome: -4, potentialPct: 44 }),
+    "Close to a coin flip, with MIN favored, and the stats agree. SAC wins a game like this close to half the time.",
+  );
+  // Without moneylines, the spread sets the strength.
+  assert.equal(V.bottomLine({ abbr: SA, marketHome: 5, win: null }), "SAC is the favorite.");
+  assert.equal(V.bottomLine({ abbr: SA, marketHome: 0 }), "The market sees a toss-up.");
+  assert.equal(V.bottomLine({ abbr: SA, marketHome: null, statsHome: 3 }), "No line posted yet. The stats see SAC by 3.");
+});
+
+test("slate view: what points to the underdog needs the stats on its side, 15 more minutes out on the favorite, or a 2-point move", () => {
+  const minutes = (fav, dog) => ({ away: { missing: fav }, home: { missing: dog } });
+  const s = (o) => V.underdogSignals({ marketHome: -9.5, statsHome: -12, ...o });
+  assert.deepEqual(s({}), []);
+  assert.deepEqual(s({ statsHome: 1 }), ["stats"]);
+  assert.deepEqual(s({ minutes: minutes(31, 16) }), ["injuries"]);
+  assert.deepEqual(s({ minutes: minutes(30, 16) }), [], "14 more minutes is under the bar");
+  assert.deepEqual(s({ move: { toward: "home", points: 2 } }), ["line"]);
+  assert.deepEqual(s({ move: { toward: "away", points: 3 } }), [], "a move toward the favorite is not a signal for the underdog");
+  assert.deepEqual(s({ alert: { team: "SAC" }, statsHome: 2 }), ["alert", "stats"]);
+  assert.deepEqual(V.underdogSignals({ marketHome: null, statsHome: 2 }), []);
+});
+
+test("slate view: natural frequencies", () => {
+  assert.equal(V.naturalFrequency(23), "about 1 time in 4");
+  assert.equal(V.naturalFrequency(30), "about 1 time in 3");
+  assert.equal(V.naturalFrequency(13), "about 1 time in 8");
+  assert.equal(V.naturalFrequency(40), "close to half the time");
+  assert.equal(V.naturalFrequency(null), null);
+});
+
+test("slate view: what backs each side, the saved note, and only known basis words", () => {
+  assert.deepEqual(V.pickBasis({ marketHome: -9.5, statsHome: -15 }), { away: ["market", "stats"], home: [] });
+  assert.deepEqual(V.pickBasis({ marketHome: 6.5, statsHome: -1, alertSide: "away" }), { away: ["alert", "stats"], home: ["market"] });
+  assert.deepEqual(V.pickBasis({ marketHome: null, statsHome: 0.2 }), { away: [], home: [] });
+  assert.equal(V.basisText(["market", "stats"]), "Market and stats");
+  assert.equal(V.basisText(["stats", "alert"]), "Upset Alert and stats");
+  assert.equal(V.basisText([]), "No signal");
+  assert.deepEqual(V.cleanBasis("stats, market,market,evil,<b>"), ["market", "stats"]);
+  assert.deepEqual(V.cleanBasis(null), []);
+  assert.equal(V.quickReasoning(["market", "stats"]), "Quick pick: went with the market and the stats.");
+  assert.equal(V.quickReasoning([], { underdog: true }), "Quick pick: took the underdog with no signal behind it.");
+  for (const b of [[], ["market"], ["alert", "market", "stats"]]) assert.ok(V.quickReasoning(b).length >= 10, "long enough for the reasoning rule");
+});
+
+test("slate view: the board's groups, at their edges", () => {
+  const g = (o) => V.boardGroup({ open: true, abbr: SA, marketHome: -9.5, statsHome: -10, ...o });
+  assert.deepEqual(g({}), { group: "rest", why: null });
+  assert.equal(g({ open: false }).group, "closed");
+  assert.deepEqual(g({ alert: true, alertText: "Upset Alert: 9 of 13 stats back SAC" }), { group: "closer", why: "Upset Alert: 9 of 13 stats back SAC" });
+  assert.deepEqual(g({ statsHome: -12.5 }), { group: "closer", why: "Stats and market 3 points apart" });
+  assert.equal(g({ statsHome: -12 }).group, "rest", "2.5 apart is not enough");
+  assert.deepEqual(g({ statsHome: 1 }), { group: "closer", why: "The stats pick SAC, the market MIN" });
+  assert.deepEqual(g({ marketHome: -3.5, statsHome: -4 }), { group: "closer", why: "Close game: 3.5 points or less" });
+  assert.equal(g({ marketHome: -4, statsHome: -4 }).group, "rest", "4 points is not a close game");
+  assert.equal(g({ marketHome: null, statsHome: null }).group, "rest", "no line yet stays with the rest");
+});
+
+test("line move: the direction and size behind the card's sentence", async () => {
+  const { moveOf } = await import("../lib/linemove.mjs");
+  assert.deepEqual(moveOf({ openAwaySpread: 3, currentAwaySpread: 5 }), { toward: "home", points: 2 });
+  assert.deepEqual(moveOf({ openAwaySpread: 3, currentAwaySpread: 0.5 }), { toward: "away", points: 2.5 });
+  assert.equal(moveOf({ openAwaySpread: 3, currentAwaySpread: 4 }), null);
 });

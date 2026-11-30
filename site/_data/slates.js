@@ -21,7 +21,21 @@ import { cohesionIndex, lineupCohesion, cohesionBacktest, cohesionNote } from ".
 import { predictorStudy, lineCheckNote } from "../../lib/predictors.mjs";
 import { minutesOut, minutesLine } from "../../lib/minutes.mjs";
 import { trendCell } from "../../lib/trends.mjs";
-import { lineMove } from "../../lib/linemove.mjs";
+import { lineMove, moveOf } from "../../lib/linemove.mjs";
+import {
+  homeSpread,
+  favoriteSide,
+  impliedProb,
+  winChance,
+  marginText,
+  statsVsLine,
+  underdogSignals,
+  bottomLine,
+  pickBasis,
+  basisText,
+  boardGroup,
+  trendWord,
+} from "../../lib/slateview.mjs";
 import { stackNote, sideFlags, withHistory, upsetAlert, rankFlags, COUNTED_TOTAL } from "../../lib/flags.mjs";
 import { watchFlags } from "../../lib/watchlist.mjs";
 import { upsetPotential } from "../../lib/potential.mjs";
@@ -131,9 +145,7 @@ function rankRows(ranks, awayId, homeId) {
 /** Cohesion of each team's projected five, as table rows. */
 /** Which side the closing line favored ("home", "away"), or null. */
 async function closingFavorite(odds, g) {
-  const m = /^([A-Z]{2,4})\s*-([\d.]+)$/.exec(odds?.details ?? "");
-  if (!m) return null;
-  return m[1] === g.home.abbreviation ? "home" : m[1] === g.away.abbreviation ? "away" : null;
+  return favoriteSide(odds?.details, g);
 }
 
 /** The Line check laid out for scanning: alert, margins, flags by side, then detail. */
@@ -269,6 +281,13 @@ function pickOutcome(pick, score) {
 
 function pickView(row, g) {
   const team = row.pick === "home" ? g.home.displayName : g.away.displayName;
+  let quick = null;
+  try {
+    const q = JSON.parse(row.snapshot_json)?.quickPick;
+    if (q) quick = basisText(q.basis);
+  } catch {
+    // An unreadable snapshot just leaves the quick-pick note out.
+  }
   const reasoning = String(row.reasoning ?? "").trim();
   const ending = /[.!?]$/.test(reasoning) ? "" : ".";
   return {
@@ -280,6 +299,9 @@ function pickView(row, g) {
     // Graded straight from the final score shown on the card.
     outcome: pickOutcome(row.pick, finalScore(g, g.statusState === "post")),
     pick: row.pick,
+    team: row.pick === "home" ? g.home.abbreviation : g.away.abbreviation,
+    teamName: team,
+    quick,
     margin: row.predicted_margin,
     confidence: row.confidence,
     reasoning,
@@ -325,11 +347,6 @@ function restLabel(rest) {
   return `${rest.daysOfRest} days rest`;
 }
 
-/** American moneyline -> implied probability (0..1), before devigging. */
-function impliedProb(ml) {
-  if (ml === null || !Number.isFinite(ml)) return null;
-  return ml < 0 ? -ml / (-ml + 100) : 100 / (ml + 100);
-}
 
 /** Pregame line restated against the final score, in past tense. */
 function finalOddsLine(odds, game) {
@@ -534,6 +551,130 @@ function knowableSignals(g, homeForm, awayForm, homeRest, awayRest) {
   return parts.join(" ");
 }
 
+const tipTime = (isoUtc) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(isoUtc));
+const signed1 = (n) => `${n > 0 ? "+" : ""}${n.toFixed(1)}`;
+const outCount = (inj) => (inj?.all ?? []).filter((i) => (i.status ?? "").toLowerCase() === "out").length;
+
+/**
+ * A pregame card's answer-first view: win chance, four numbers, the
+ * bottom line, what backs each side, and its row on the board. Built only
+ * from numbers the card already shows.
+ */
+function cardView({ g, odds, check, lcView, minutes, study, myRow, awayInj, homeInj }) {
+  const abbr = { away: g.away.abbreviation, home: g.home.abbreviation };
+  const marketHome = check?.marketHome ?? homeSpread(odds?.details, g);
+  const statsHome = Number.isFinite(check?.statsHome) ? check.statsHome : null;
+  const fav = Number.isFinite(marketHome) && marketHome !== 0 ? (marketHome > 0 ? "home" : "away") : null;
+  const win = winChance(odds);
+  const alert = lcView?.alert ?? null;
+  const alertSide = alert ? (alert.team === abbr.away ? "away" : "home") : null;
+  const move = moveOf(odds);
+  const potential = lcView?.potential ?? null;
+  const svl = statsVsLine(statsHome, marketHome, abbr);
+  const signals = underdogSignals({ marketHome, statsHome, alert, minutes, move });
+  const basis = pickBasis({ marketHome, statsHome, alertSide });
+  const haveMinutes = Number.isFinite(minutes.away?.missing) && Number.isFinite(minutes.home?.missing);
+  const minutesText = haveMinutes ? `${abbr.away} ${Math.round(minutes.away.missing)} · ${abbr.home} ${Math.round(minutes.home.missing)}` : null;
+
+  const tiles = [
+    potential
+      ? { label: "Upset Potential (stat)", big: `${potential.dog} ${potential.pct}%`, small: `${potential.tier}${potential.market != null ? ` · market says ${potential.market}%` : ""}` }
+      : { label: "Upset Potential (stat)", big: "Not available", small: "needs a posted spread" },
+    svl
+      ? { label: "Stats vs the line", big: svl.big, small: svl.small }
+      : { label: "Stats vs the line", big: "Not available", small: "needs a line and both teams' stats" },
+    minutesText
+      ? { label: "Minutes out tonight", big: minutesText, small: "a game, from the last 10 games" }
+      : { label: "Minutes out tonight", big: "Not available", small: "needs lineup history" },
+  ];
+  const trend = study?.trendNow
+    ? { away: trendWord(study.trendNow({ teamId: g.away.id, dateUtc: g.dateUtc })), home: trendWord(study.trendNow({ teamId: g.home.id, dateUtc: g.dateUtc })) }
+    : null;
+  const trendTile =
+    trend?.away && trend?.home
+      ? {
+          label: "Trend, last 10 vs season",
+          big: `${abbr.away} ${trend.away.word} · ${abbr.home} ${trend.home.word}`,
+          small: `${abbr.away} ${signed1(trend.away.gap)} · ${abbr.home} ${signed1(trend.home.gap)} points a game`,
+        }
+      : null;
+  // With an Upset Alert the banner already gives the stat count, so the
+  // fourth tile shows the trend instead.
+  if (lcView && !(alert && trendTile)) {
+    tiles.push({ label: "Stats backing", big: `${abbr.away} ${lcView.away.counted} · ${abbr.home} ${lcView.home.counted}`, small: `of ${lcView.away.total}, many overlap` });
+  } else {
+    tiles.push(trendTile ?? { label: "Trend, last 10 vs season", big: "Not available", small: "needs lineup history" });
+  }
+
+  const statsSide = statsHome !== null && Math.abs(statsHome) >= 0.25 ? (statsHome > 0 ? "home" : "away") : null;
+  const alertText = alert ? `Upset Alert: ${lcView[alertSide].counted} of ${lcView[alertSide].total} stats back ${alert.team}` : null;
+  const { group, why } = boardGroup({ open: picksOpen(g), alert: Boolean(alert), alertText, marketHome, statsHome, abbr });
+  return {
+    abbr,
+    provider: odds?.provider ?? "the sportsbook",
+    move: move ? `Line moved ${move.points} ${move.points === 1 ? "point" : "points"} toward ${abbr[move.toward]} since it opened` : null,
+    alert: alert ? alert.reasons.slice(0, 2).join(" ") : null,
+    win: win ? { ...win, fav: win.away > win.home ? "away" : win.home > win.away ? "home" : null } : null,
+    market: fav ? `Market: ${marginText(marketHome, abbr)}.` : Number.isFinite(marketHome) ? "Market: even." : "No spread posted yet.",
+    tiles,
+    bottomLine: bottomLine({ abbr, marketHome, statsHome, win, signals, potentialPct: potential?.pct ?? null }),
+    basis: { away: basis.away.join(","), home: basis.home.join(",") },
+    basisText: { away: basisText(basis.away), home: basisText(basis.home) },
+    lean: !check ? "Line check" : statsSide ? `Why the stats lean ${abbr[statsSide]}` : "Why the stats see a toss-up",
+    leanPreview: check ? "13 stats and how the number is built" : "needs a posted spread",
+    injPreview: `${abbr.away} ${outCount(awayInj) || "none"} out, ${abbr.home} ${outCount(homeInj) || "none"} out`,
+    board: {
+      group,
+      why,
+      tip: tipTime(g.dateUtc),
+      market: fav ? `${marginText(marketHome, abbr)}${win ? `, ${win[fav]}%` : ""}` : Number.isFinite(marketHome) ? "Even" : "No line yet",
+      upset: potential ? `${potential.dog} ${potential.pct}%, ${potential.tier}` : "–",
+      stats: svl?.short ?? "–",
+      minutes: minutesText ?? "–",
+      favorite: fav ? abbr[fav] : null,
+      canQuick: group === "rest" && Boolean(fav) && !myRow,
+    },
+  };
+}
+
+/** The "Tonight at a glance" board: every game, sorted into its group. */
+function slateBoard(cards, games) {
+  const rows = cards.map((c, i) => {
+    const v = c.view?.board;
+    const pick = c.myPick
+      ? `${c.myPick.team}, ${c.myPick.outcome === "correct" ? "right" : c.myPick.outcome === "incorrect" ? "wrong" : "saved"}`
+      : null;
+    return {
+      id: c.id,
+      game: `${c.away.abbreviation} at ${c.home.abbreviation}`,
+      group: v?.group ?? "closed",
+      why: v?.why ?? (v ? null : c.statusLine || null),
+      tip: v?.tip ?? tipTime(games[i].dateUtc),
+      market: v?.market ?? "–",
+      upset: v?.upset ?? "–",
+      stats: v?.stats ?? "–",
+      minutes: v?.minutes ?? "–",
+      favorite: v?.favorite ?? null,
+      canQuick: v?.canQuick ?? false,
+      pick,
+    };
+  });
+  const open = rows.filter((r) => r.group !== "closed");
+  if (!open.length) return null;
+  return {
+    groups: [
+      { key: "closer", label: "Worth a closer look", rows: rows.filter((r) => r.group === "closer") },
+      { key: "rest", label: "The rest", rows: rows.filter((r) => r.group === "rest") },
+      { key: "closed", label: "Started or finished", rows: rows.filter((r) => r.group === "closed") },
+    ].filter((gr) => gr.rows.length),
+    quickCount: rows.filter((r) => r.canQuick).length,
+    games: rows.length,
+    picked: rows.filter((r) => r.pick).length,
+    updated: tipTime(new Date().toISOString()),
+  };
+}
+
 export default async function () {
   const ymds = [slateDateEt(-1), slateDateEt(0), slateDateEt(1)];
   const todayYmd = ymds[1];
@@ -597,6 +738,8 @@ export default async function () {
       let homeInjFinal = homeInjView;
       let awayUnaccounted = [];
       let homeUnaccounted = [];
+      let awayMin = null;
+      let homeMin = null;
       if (!isFinal) {
         let awayTs;
         let homeTs;
@@ -612,8 +755,8 @@ export default async function () {
         ({ starters: homeStartersList, injView: homeInjFinal, unaccounted: homeUnaccounted } = homeR);
         if (g.statusState === "pre") {
           // Minutes out tonight, from the full injury report.
-          const awayMin = minutesOut(study, g.away, g.dateUtc, awayInjView.all);
-          const homeMin = minutesOut(study, g.home, g.dateUtc, homeInjView.all);
+          awayMin = minutesOut(study, g.away, g.dateUtc, awayInjView.all);
+          homeMin = minutesOut(study, g.home, g.dateUtc, homeInjView.all);
           awayInjFinal = { ...awayInjFinal, minutesLine: minutesLine(awayMin) };
           homeInjFinal = { ...homeInjFinal, minutesLine: minutesLine(homeMin) };
           // The line check sees the full, unreconciled injury list so that
@@ -640,6 +783,20 @@ export default async function () {
       // A postponed or canceled game's line no longer means anything.
       const oddsView = g.statusState === "off" ? null : oddsLine(odds, g, isFinal, awayStats, homeStats);
       if (oddsView) oddsView.items = oddsView.items.map((text) => ({ text, changed: false }));
+
+      const lcView = check ? lineCheckView(check, g, {
+        form,
+        rest,
+        awayStats,
+        homeStats,
+        awayStarters: awayStartersList,
+        homeStarters: homeStartersList,
+        cohesion,
+        study,
+        cohesionStudy,
+        ranks: leagueRanks,
+        odds,
+      }) : null;
 
       // Your pick, and what changed since you made it (pregame only).
       const myRow = predictionsByGame.get(g.id) ?? null;
@@ -690,19 +847,10 @@ export default async function () {
               rest.get(g.away.id) ?? null,
             )
           : null,
-        lineCheck: check ? lineCheckView(check, g, {
-          form,
-          rest,
-          awayStats,
-          homeStats,
-          awayStarters: awayStartersList,
-          homeStarters: homeStartersList,
-          cohesion,
-          study,
-          cohesionStudy,
-          ranks: leagueRanks,
-          odds,
-        }) : null,
+        lineCheck: lcView,
+        view: g.statusState === "pre"
+          ? cardView({ g, odds, check, lcView, minutes: { away: awayMin, home: homeMin }, study, myRow, awayInj: awayInjView, homeInj: homeInjView })
+          : null,
         analyticsRows: g.statusState === "pre" ? analyticsRows(awayStats, homeStats) : null,
         // Scoring margin, last 10 against the season. Context, not counted.
         trend: g.statusState === "pre" && study?.trendNow
@@ -758,6 +906,7 @@ export default async function () {
       // Promise.all preserves input order, so cards keep scoreboard order.
       const cards = await Promise.all(games.map((g) => buildCard(g, rest)));
       return {
+        board: slateBoard(cards, games),
         ymd,
         label: labelForYmd(ymd),
         isToday: ymd === todayYmd,

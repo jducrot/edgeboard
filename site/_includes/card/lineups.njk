@@ -1,0 +1,68 @@
+{#- Projected starters and injury reports for both teams. Shared by the pregame card and the live and finished cards. -#}
+      {% if not game.isFinal %}
+      <div class="injury-cols">
+        {%- for side in [
+          { nickname: game.away.shortDisplayName, starters: game.awayStarters, group: game.awayStartersGroup, unaccounted: game.awayUnaccounted },
+          { nickname: game.home.shortDisplayName, starters: game.homeStarters, group: game.homeStartersGroup, unaccounted: game.homeUnaccounted }
+        ] %}
+        <section>
+          <h3>{{ side.nickname }} starters</h3>
+          {% if side.group %}<p><strong>{{ side.group }}</strong></p>{% endif %}
+          {% if side.starters %}
+          <ul>
+            {%- for s in side.starters %}
+            <li>
+              <strong>{{ s.name }}</strong>{% if s.pos %} ({{ s.pos }}){% endif %}
+              {% if s.projected %}<br>Projected to start in place of an injured starter{% elif s.newToLineup %}<br>Recently entered the starting lineup, often injury cover{% endif %}
+              {% if s.gtdNote %}<br>{{ s.gtdNote | upperFirst }}{% endif %}
+              {% if s.absenceNote %}<br><strong>{{ s.absenceNote | upperFirst }}</strong>{% endif %}
+              {% if s.changedNote %}<br><span class="changed">{{ s.changedNote }}</span>{% endif %}
+              {% if s.trend %}<br>{{ s.trend }}{% endif %}
+              {% if s.indexLine %}<br>{{ s.indexLine }}{% endif %}
+            </li>
+            {%- endfor %}
+          </ul>
+          {% if side.unaccounted and side.unaccounted.length %}
+          <p class="fact-lead"><strong>Also unaccounted for:</strong></p>
+          <ul class="fact-list">
+            {%- for u in side.unaccounted %}
+            <li>{{ u.name }} {{ u.note }}.</li>
+            {%- endfor %}
+          </ul>
+          </p>
+          {% endif %}
+          <p class="muted">100 is league average</p>
+          {% else %}
+          <p>Not enough completed games to read a {{ side.nickname }} lineup yet.</p>
+          {% endif %}
+        </section>
+        {%- endfor %}
+        {%- for side in [
+          { nickname: game.away.shortDisplayName, inj: game.awayInjuries },
+          { nickname: game.home.shortDisplayName, inj: game.homeInjuries }
+        ] %}
+        <div>
+          {% if side.inj.count == 0 %}
+          <p>No {{ side.nickname }} injuries listed.</p>
+          {% else %}
+          {% if side.inj.minutesLine %}<p class="minutes-out">{{ side.nickname }}: {{ side.inj.minutesLine }}</p>{% endif %}
+          <details>
+            <summary>{{ side.inj.count }} {{ side.nickname }} {% if side.inj.count == 1 %}injury{% else %}injuries{% endif %}{% if side.inj.changedCount %} ({{ side.inj.changedCount }} changed since your pick){% endif %}</summary>
+            <ul>
+              {%- for i in side.inj.all %}
+              <li>
+                <strong>{{ i.athlete }}</strong>{% if i.position %} ({{ i.position }}){% endif %}: {{ i.status }}{% if i.returnNote %} {{ i.returnNote }}{% endif %}
+                {% if i.changedNote %}<br><span class="changed">{{ i.changedNote }}</span>{% endif %}
+                {% if i.value %}<br>{{ i.value }}{% endif %}
+                {% if i.context %}<br>{{ i.context }}{% endif %}
+                {% if i.comment %}<br>{{ i.comment }}{% endif %}
+              </li>
+              {%- endfor %}
+            </ul>
+          </details>
+          {% endif %}
+        </div>
+        {%- endfor %}
+      </div>
+      {% endif %}
+

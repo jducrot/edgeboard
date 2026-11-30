@@ -30,14 +30,62 @@ are working.
 **Slate** (`/` opens today's): game cards for yesterday, today, and
 tomorrow.
 
-Every game that has not started shows:
+A status line under the date gives the number of games, how many you have
+picked, and when the page was last updated. When any game is still to
+play, **Tonight at a glance** comes next: one table of every game with
+its tip-off, the market's favorite, spread, and win chance, Upset
+Potential, the stats against the line ("Agree", or "MIN by 15, 5.5
+more"), and minutes out for each team. The games sit in three groups:
 
-- **The market**, in plain terms: the expected margin (the spread) and win
-  probabilities with the bookmaker's cut removed. No total: it says
-  nothing about who wins. When the spread has moved 2 or more points
-  since it opened, a line says so: "Spread moved from CLE -2.5 to CLE
-  -4.5 since it opened: 2 points toward CLE." Smaller moves are left out,
-  because half of all spreads move a point or more.
+- **Worth a closer look**: an Upset Alert, the stats and the market 3 or
+  more points apart or picking different winners, or a spread of 3.5 or
+  less. Each says why, and links to its card. The heading notes that the
+  groups set a reading order, not a prediction: only the Upset Alert has
+  a tested record.
+- **The rest**: each game with a favorite has a checked "Pick BOS" box.
+  Choose how sure you are (1 to 5, no default) and press "Pick the
+  checked favorites" to save the market favorite in every checked game at
+  once, each with the note "Quick pick: went with the market favorite."
+  The favorite comes from the line at the moment you save, never from the
+  page. Games already picked, past tip-off, or without a spread are
+  skipped, and a page lists what was saved and what was skipped.
+- **Started or finished**, when there are any.
+
+On narrow screens each row stacks into labelled lines, and the table keeps
+its table roles for screen readers.
+
+Every game that has not started is laid out answer first:
+
+1. **The win chance**: both teams' chances from the moneylines, with the
+   bookmaker's cut removed, written at each end of a bar, and the spread.
+   When the spread has moved 2 or more points since it opened, the line
+   under the heading says so ("Line moved 2 points toward MIN since it
+   opened"). Smaller moves are left out, because half of all spreads move
+   a point or more. No total: it says nothing about who wins.
+2. **Four numbers**, always away team first: Upset Potential (labelled as
+   a stat), the stats against the line, minutes out tonight, and how many
+   of the 13 stats back each team (the trend replaces that count when an
+   Upset Alert already gives it).
+3. **The bottom line**: one or two sentences built by fixed rules from the
+   numbers above, such as "MIN is a heavy favorite, and the stats like MIN
+   even more. SAC wins a game like this about 1 time in 4." When the
+   Upset Alert, the stats, 15 or more extra minutes out on the favorite,
+   or a 2-point line move point to the underdog, it names them.
+4. **Your call**: "How sure are you?" as five buttons from 1 (a coin flip)
+   to 5 (a lock), with no default, then two equal buttons, away team on the
+   left and home team on the right, each saying what backs that side
+   tonight ("Market and stats", "Upset Alert and stats", "No signal").
+   Pressing one saves the pick with a note naming what backed it. Whether
+   the market backs your side is checked against the line when you save.
+5. **Four disclosures**, in the same order on every card, each previewing
+   what is inside: "Why the stats lean MIN" (Upset Potential's reasons
+   and the Line check below), "Injuries and lineups", "Full stats", and
+   "Write your own pick and reasoning" (the full form).
+
+What the disclosures hold:
+
+- **The market**: the expected margin (the spread) and win probabilities
+  above, and the line movement.
 - **Upset Potential**: the underdog's chance to win, as a number and a
   word, such as "CHA 40%, High", next to the market's own estimate from
   the moneylines. High is 40% or more, Moderate 25% to 40%, Low under 25%.
@@ -110,11 +158,12 @@ Every game that has not started shows:
 - **A prediction form**: who wins, your confidence from 1 to 5, and your
   reasoning. Confidence has no default, so every pick records a deliberate
   choice (22 of the first 37 picks kept the old default of 3, which made
-  confidence impossible to judge). There is no margin field. Saving keeps
-  you on the slate and returns you to the game's card, which then shows
-  "Your pick: [team] because [reasoning]" and folds the rest of the card behind a "View game details"
-  button. Until tip-off you can update the pick there, and a "Changed since
-  your pick" list shows what moved: the line, win probability, injuries,
+  confidence impossible to judge). There is no margin field. Saving, here
+  or with a quick pick, keeps you on the slate and returns you to the
+  game's card, where the decision panel shows "Your pick: [team],
+  confidence [n]" and your reasoning. Until tip-off you can update the
+  pick under "Change your pick", and an "N changes since your pick" list
+  shows what moved: the line, win probability, injuries,
   the projected lineup, and games played in between. Changed items are
   also marked in place, in words. Picks close at the game's scheduled
   start time, and a double-click saves only one pick.
@@ -137,7 +186,11 @@ ESPN's status (for example "Postponed") and is never treated as played.
 right compared with the market's favorite and the Line check's stats on
 the same games, then by confidence level, favorite or underdog (with the
 usual underdog rate at those spreads), home or road, and against the
-spread. The comparison counts you, the market, and the stats on the same
+spread. Once a quick pick is graded, a table compares quick picks with
+picks you wrote out, and quick picks by what backed them (the market, the
+stats, the Upset Alert, or no signal), so you can see whether looking
+closer pays off. Rows under 10 picks say they are too few to tell.
+The comparison counts you, the market, and the stats on the same
 games, the games where all three had a pick, and a last row gives your
 record on every graded pick. The stats side is rebuilt from each pick's
 snapshot with the Line check's fitted weights. Once 15 picks are graded,
@@ -574,6 +627,19 @@ The tests cover:
   points toward the right team, and older history files gain the new
   columns without losing games. The anatomy counts battles and judges shooting nights
   against each team's own average.
+- The slate's answer-first view: every bottom-line rule, what points to
+  the underdog at its thresholds, natural frequencies, the board's groups
+  at their edges (3.5 against 4 points, a 3-point gap), and what backs
+  each side.
+- Quick picks: a card's button saves the side, the confidence, and a note
+  naming only what really backed it (the market part is checked against
+  the line at save time), a missing confidence is refused, the board's
+  bulk pick saves only the line's favorite and lists what it skipped, and
+  forged or empty lists are refused. In a real browser: the confidence
+  buttons work with the arrow keys and show a 3px focus ring, the chosen
+  one is filled, the two team buttons look the same, the board is a named
+  table with explicit roles at 1280 and 320px, and its boxes start
+  checked.
 - The pick form: no confidence is chosen for you, the browser and the
   server both refuse a pick without one, and there is no margin field.
 - Your track record: you against the market and the stats on the same

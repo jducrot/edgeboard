@@ -82,3 +82,102 @@ test("a pick still saves when the injury report and standings cannot be download
     await server.stop();
   }
 });
+
+/* ------------------------------- quick picks ------------------------------- */
+
+const { favoriteSide } = await import("../lib/slateview.mjs");
+
+/** Game ids the board offers to pick in bulk (The rest, with a favorite). */
+async function boardGames(server, slatePath) {
+  const { request } = await import("./harness.mjs");
+  const { body } = await request(server, slatePath);
+  return [...body.matchAll(/<input type="checkbox" name="game" value="(\d+)"/g)].map((m) => m[1]);
+}
+
+test("a quick pick from a card saves the side, confidence, a note, and only what really backed it", async (t) => {
+  if (!game) return t.skip("no games open for picks on the current slates");
+  deletePicks(game.gameId);
+  // No line: so "market" cannot back either side, whatever the page sent.
+  await fs.rm(sandbox.cache, { recursive: true, force: true });
+  const server = await startServer(sandbox, { failUrls: "/odds" });
+  try {
+    const quick = { gameId: game.gameId, slateDate: game.slateDate, from: "card", pick: "away", "basis-away": "market,stats,<b>evil</b>" };
+    const missing = await postForm(server, "/predict/quick", quick);
+    assert.equal(missing.status, 400, "no confidence, no pick");
+    assert.match(missing.body, /Choose how sure you are/);
+    assert.equal(picksFor(game.gameId).length, 0);
+
+    const saved = await postForm(server, "/predict/quick", { ...quick, confidence: "4" });
+    assert.equal(saved.status, 303, saved.body.slice(0, 300));
+    assert.match(saved.headers.location, new RegExp(`#pick-${game.gameId}$`));
+    const [row] = picksFor(game.gameId);
+    assert.equal(row.pick, "away");
+    assert.equal(row.confidence, 4);
+    assert.equal(row.reasoning, "Quick pick: went with the stats.");
+    assert.deepEqual(JSON.parse(row.snapshot_json).quickPick, { from: "card", basis: ["stats"] });
+
+    // Pressing the same button again lands on the card; the other side is refused.
+    const again = await postForm(server, "/predict/quick", { ...quick, confidence: "4" });
+    assert.equal(again.status, 303);
+    const other = await postForm(server, "/predict/quick", { ...quick, confidence: "4", pick: "home" });
+    assert.equal(other.status, 400);
+    assert.equal(picksFor(game.gameId).length, 1);
+  } finally {
+    await server.stop();
+  }
+});
+
+test("the board's bulk pick saves only favorites from the line, and lists what it skipped", async (t) => {
+  if (!game) return t.skip("no games open for picks on the current slates");
+  const server = await startServer(sandbox);
+  try {
+    // The card test above left a pick on `game`: it must be skipped.
+    const form = [
+      ["slateDate", game.slateDate],
+      ["from", "board"],
+      ["confidence", "2"],
+      ["game", game.gameId],
+      ["game", "999999999"],
+      // A side sent by the browser is ignored: the line decides.
+      ["pick", "away"],
+    ];
+    const ids = (await boardGames(server, game.path)).filter((id) => id !== game.gameId);
+    const target = ids[0];
+    if (target) deletePicks(target), form.push(["game", target]);
+    const res = await postForm(server, "/predict/quick", form);
+    assert.match(res.body, /already picked\./, "the game picked on its card is skipped");
+    assert.match(res.body, /Game 999999999: not on this slate\./);
+    assert.equal(picksFor(game.gameId).length, 1, "the earlier pick is untouched");
+    if (!target) return t.skip("no game with a posted favorite in The rest right now");
+    assert.equal(res.status, 200, "some saved, some skipped");
+    const [row] = picksFor(target);
+    const snap = JSON.parse(row.snapshot_json);
+    assert.equal(row.pick, favoriteSide(snap.odds?.details, snap.game), "the saved side is the line's favorite");
+    assert.equal(row.confidence, 2);
+    assert.equal(row.reasoning, "Quick pick: went with the market favorite.");
+    assert.deepEqual(snap.quickPick, { from: "board", basis: ["market"] });
+  } finally {
+    await server.stop();
+  }
+});
+
+test("the board's bulk pick skips games without a line, and refuses an empty or forged list", async (t) => {
+  if (!game) return t.skip("no games open for picks on the current slates");
+  deletePicks(game.gameId);
+  await fs.rm(sandbox.cache, { recursive: true, force: true });
+  const server = await startServer(sandbox, { failUrls: "/odds" });
+  try {
+    const base = [["slateDate", game.slateDate], ["from", "board"], ["confidence", "3"]];
+    const none = await postForm(server, "/predict/quick", [...base, ["game", game.gameId]]);
+    assert.equal(none.status, 400, "nothing could be saved");
+    assert.match(none.body, /No picks saved/);
+    assert.match(none.body, /no favorite, because no spread is posted or the line is even/);
+    assert.equal(picksFor(game.gameId).length, 0);
+    assert.equal((await postForm(server, "/predict/quick", base)).status, 400, "no games checked");
+    const forged = await postForm(server, "/predict/quick", [...base, ["game", "12; DROP"]]);
+    assert.equal(forged.status, 400);
+    assert.match(forged.body, /Missing or invalid game reference/);
+  } finally {
+    await server.stop();
+  }
+});

@@ -1,0 +1,34 @@
+{#- The full form to update a saved pick. Shared by the pregame card and the live and finished cards. -#}
+        {% if game.canEdit %}
+        <form method="post" action="/predict/update" class="predict-form">
+          <input type="hidden" name="predictionId" value="{{ game.myPick.id }}">
+          <input type="hidden" name="gameId" value="{{ game.id }}">
+          <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
+          <h3>Update your pick</h3>
+          <fieldset>
+            <legend>Who wins?</legend>
+            <label>
+              <input type="radio" name="pick" value="away" required{% if game.myPick.pick == "away" %} checked{% endif %}>
+              {{ game.away.displayName }} (away)
+            </label>
+            <label>
+              <input type="radio" name="pick" value="home" required{% if game.myPick.pick == "home" %} checked{% endif %}>
+              {{ game.home.displayName }} (home)
+            </label>
+          </fieldset>
+          <div class="field">
+            <label for="confidence-edit-{{ game.id }}">Confidence (1 = coin flip, 5 = lock)</label>
+            <select id="confidence-edit-{{ game.id }}" name="confidence" required>
+              {%- for n in [1, 2, 3, 4, 5] %}
+              <option value="{{ n }}"{% if game.myPick.confidence == n %} selected{% endif %}>{{ n }}</option>
+              {%- endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="reasoning-edit-{{ game.id }}">Reasoning (required, this is what the retrospective checks)</label>
+            <textarea id="reasoning-edit-{{ game.id }}" name="reasoning" rows="3" required minlength="10">{{ game.myPick.reasoning }}</textarea>
+          </div>
+          <button type="submit">Update my pick</button>
+          <p class="muted">Updating refreshes the snapshot of the game data, so changes are measured from your latest decision.</p>
+        </form>
+        {% endif %}

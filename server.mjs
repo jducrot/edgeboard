@@ -37,6 +37,7 @@ import { picksCsv } from "./lib/export.mjs";
 import { CACHE_DIR, DATA_DIR, OUT_DIR, ROOT } from "./lib/paths.mjs";
 import { syncPicks } from "./lib/picksync.mjs";
 import { openBrowser } from "./lib/open-browser.mjs";
+import { cleanBasis, favoriteSide, quickReasoning } from "./lib/slateview.mjs";
 
 // Eleventy finds its config and the site folder relative to the current
 // folder, so work from the app's own folder wherever it was started from.
@@ -350,7 +351,7 @@ function esc(s) {
     .replaceAll('"', "&quot;");
 }
 
-function messagePage(title, body, backHref, backLabel) {
+function messagePage(title, body, backHref, backLabel, items = null) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -376,7 +377,7 @@ function messagePage(title, body, backHref, backLabel) {
 <main id="main" class="shell">
 <h1>${esc(title)}</h1>
 <p>${esc(body)}</p>
-<p><a href="${esc(backHref)}">${esc(backLabel)}</a></p>
+${items?.length ? `<ul>\n${items.map((i) => `<li>${esc(i)}</li>`).join("\n")}\n</ul>\n` : ""}<p><a href="${esc(backHref)}">${esc(backLabel)}</a></p>
 </main>
 </body>
 </html>`;
@@ -586,6 +587,111 @@ async function handleUpdate(form, res) {
   redirect(res, cardHref(slateDate, gameId));
 }
 
+/* ------------------------------ quick picks ------------------------------ */
+
+// The board's bulk pick names the market favorite as its reason.
+const BOARD_REASONING = "Quick pick: went with the market favorite.";
+// More game ids than any NBA slate has means the form was not ours.
+const MAX_QUICK_GAMES = 30;
+
+/**
+ * Save a pick without writing reasoning: from a card's two team buttons,
+ * or from the board's checked favorites. The note says what backed the
+ * pick, and the snapshot keeps that as `quickPick` so Review can compare
+ * quick picks with written-out ones. The favorite always comes from the
+ * line at save time, never from the browser.
+ */
+async function handleQuick(form, res) {
+  const slateDate = form.get("slateDate").trim();
+  const confidence = Number(form.get("confidence"));
+  const fromBoard = form.get("from") === "board";
+  const slateHref = /^\d{8}$/.test(slateDate) ? `/slate/${slateDate}/` : "/";
+  const fail = (msg, back = slateHref, label = "Back to the slate") => sendError(res, 400, "Pick not saved", msg, back, label);
+  if (!/^\d{8}$/.test(slateDate)) return fail("Missing or invalid game reference.");
+  if (!Number.isInteger(confidence) || confidence < 1 || confidence > 5) {
+    return fail("Choose how sure you are, from 1 (a coin flip) to 5 (a lock).");
+  }
+  if (fromBoard) return quickFromBoard(form, res, { slateDate, confidence, fail });
+
+  const gameId = form.get("gameId").trim();
+  const pick = form.get("pick");
+  if (!/^\d+$/.test(gameId)) return fail("Missing or invalid game reference.");
+  const back = cardHref(slateDate, gameId, "game");
+  if (pick !== "home" && pick !== "away") return fail("Choose which team you expect to win.", back, "Back to the game");
+  const existing = () => listPredictionsForGame(gameId)[0] ?? null;
+  const answerExisting = (row) =>
+    row.pick === pick
+      ? redirect(res, cardHref(slateDate, gameId))
+      : fail("You already have a pick for this game. Use Change your pick on its card.", back, "Back to the game");
+  if (existing()) return answerExisting(existing());
+  const { game, error } = await pickableGame(gameId, slateDate);
+  if (error) return fail(error, back, "Back to the game");
+
+  const snapshot = await buildSnapshot(game, slateDate);
+  const favorite = favoriteSide(snapshot.odds?.details, game);
+  // The page says what backed each side; the market part is checked
+  // against the line now, since it may have moved since the page was built.
+  const basis = cleanBasis([...cleanBasis(form.get(`basis-${pick}`)).filter((b) => b !== "market"), ...(favorite === pick ? ["market"] : [])].join(","));
+  if (existing()) return answerExisting(existing());
+  saveQuick(game, pick, confidence, quickReasoning(basis, { underdog: Boolean(favorite) && favorite !== pick }), snapshot, { from: "card", basis });
+  await rebuildAfterChange().catch(logRefreshFailure);
+  redirect(res, cardHref(slateDate, gameId));
+}
+
+function saveQuick(game, pick, confidence, reasoning, snapshot, quickPick) {
+  insertPrediction({
+    gameId: game.id,
+    gameDateEt: toEtDateString(game.dateUtc),
+    gameLabel: game.shortName,
+    pick,
+    pickTeam: pick === "home" ? game.home.abbreviation : game.away.abbreviation,
+    predictedMargin: null,
+    confidence,
+    reasoning,
+    lineAtPrediction: snapshot.odds?.details ?? null,
+    snapshotJson: JSON.stringify({ ...snapshot, quickPick }),
+  });
+}
+
+/** The board's bulk pick: the favorite in each checked game, skipping what cannot be picked. */
+async function quickFromBoard(form, res, { slateDate, confidence, fail }) {
+  const ids = [...new Set(form.getAll("game").map((s) => s.trim()))];
+  if (!ids.length) return fail("Check at least one game to pick.");
+  if (ids.length > MAX_QUICK_GAMES || ids.some((id) => !/^\d+$/.test(id))) return fail("Missing or invalid game reference.");
+  const games = await getScoreboard(slateDate);
+  const saved = [];
+  const skipped = [];
+  const ready = [];
+  for (const id of ids) {
+    const game = games.find((g) => g.id === id);
+    if (!game) skipped.push(`Game ${id}: not on this slate.`);
+    else if (listPredictionsForGame(id).length) skipped.push(`${game.shortName}: already picked.`);
+    else if (!picksOpen(game)) skipped.push(`${game.shortName}: started, or its scheduled start time has passed.`);
+    else ready.push(game);
+  }
+  const snapshots = await Promise.all(ready.map((g) => buildSnapshot(g, slateDate)));
+  ready.forEach((game, i) => {
+    const favorite = favoriteSide(snapshots[i].odds?.details, game);
+    if (!favorite) return skipped.push(`${game.shortName}: no favorite, because no spread is posted or the line is even.`);
+    // Checked again: another request may have saved while this one waited on ESPN.
+    if (listPredictionsForGame(game.id).length) return skipped.push(`${game.shortName}: already picked.`);
+    saveQuick(game, favorite, confidence, BOARD_REASONING, snapshots[i], { from: "board", basis: ["market"] });
+    saved.push(`${game.shortName}: picked ${favorite === "home" ? game.home.abbreviation : game.away.abbreviation}, the favorite.`);
+  });
+  if (saved.length) await rebuildAfterChange().catch(logRefreshFailure);
+  if (!skipped.length) return redirect(res, `/slate/${slateDate}/#glance`);
+  res.writeHead(saved.length ? 200 : 400, { "content-type": "text/html; charset=utf-8" });
+  res.end(
+    messagePage(
+      saved.length ? "Some picks saved" : "No picks saved",
+      `Saved ${saved.length} of ${ids.length} checked ${ids.length === 1 ? "game" : "games"}, with confidence ${confidence}.`,
+      `/slate/${slateDate}/#glance`,
+      "Back to the slate",
+      [...saved, ...skipped],
+    ),
+  );
+}
+
 async function handleRetro(form, res) {
   const id = Number(form.get("predictionId"));
   const notes = form.get("notes").trim();
@@ -697,6 +803,7 @@ async function handleRequest(req, res) {
       const form = parseForm(await readBody(req));
       if (url.pathname === "/predict") return await handlePredict(form, res);
       if (url.pathname === "/predict/update") return await handleUpdate(form, res);
+      if (url.pathname === "/predict/quick") return await handleQuick(form, res);
       if (url.pathname === "/retro") return await handleRetro(form, res);
       if (url.pathname === "/refresh") {
         await rebuildAfterChange().catch(logRefreshFailure);

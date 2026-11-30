@@ -58,6 +58,17 @@ function trackView(t) {
         };
       });
     })(),
+    howPicked: t.quick.games
+      ? (() => {
+          const few = (x) => (x.games && x.games < 10 ? "Under 10 picks: too few to tell" : "");
+          const words = { alert: "the Upset Alert", market: "the market", stats: "the stats", none: "no signal" };
+          return [
+            row("Quick picks", t.quick, few(t.quick)),
+            row("Picks you wrote out", t.written, few(t.written)),
+            ...t.byBasis.map((b) => row(`Quick, backed by ${words[b.basis]}`, b, few(b))),
+          ];
+        })()
+      : null,
     sides: [
       row("You picked the favorite", t.favorite),
       row("You picked the underdog", t.underdog, t.underdog.usualPct != null ? `Underdogs at those spreads usually win ${t.underdog.usualPct.toFixed(0)}%` : ""),

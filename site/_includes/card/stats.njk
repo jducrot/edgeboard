@@ -1,0 +1,113 @@
+{#- Season form, league ranks, cohesion, and last-10 analytics tables. Shared by the pregame card and the live and finished cards. -#}
+      <table>
+        <caption class="visually-hidden">Season form comparison for {{ game.away.displayName }} and {{ game.home.displayName }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Signal</th>
+            <th scope="col">{{ game.away.abbreviation }} (away)</th>
+            <th scope="col">{{ game.home.abbreviation }} (home)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Record</th>
+            <td>{{ game.away.record or "–" }}</td>
+            <td>{{ game.home.record or "–" }}</td>
+          </tr>
+          <tr>
+            <th scope="row">Offense vs their defense</th>
+            <td>{{ game.awayMatchup }}</td>
+            <td>{{ game.homeMatchup }}</td>
+          </tr>
+          <tr>
+            <th scope="row">Last 10 / streak</th>
+            <td>{{ game.awayLastTen }}</td>
+            <td>{{ game.homeLastTen }}</td>
+          </tr>
+          {% if game.trend %}
+          <tr>
+            <th scope="row">Trend: points per game, last 10 vs season</th>
+            <td>{{ game.trend.away }}</td>
+            <td>{{ game.trend.home }}</td>
+          </tr>
+          {% endif %}
+          <tr>
+            <th scope="row">Rest</th>
+            <td>{{ game.awayRest }}</td>
+            <td>{{ game.homeRest }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      {% if game.rankRows %}
+      <h3>League rank, last 10 games (of {{ game.rankRows.of }})</h3>
+      <table>
+        <caption class="visually-hidden">League rank over the last 10 games for {{ game.away.displayName }} and {{ game.home.displayName }}, where 1st is best</caption>
+        <thead>
+          <tr>
+            <th scope="col">Team strength</th>
+            <th scope="col">{{ game.away.abbreviation }} (away)</th>
+            <th scope="col">{{ game.home.abbreviation }} (home)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for row in game.rankRows.rows %}
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            <td>{{ row.away }}</td>
+            <td>{{ row.home }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+      <p class="muted">1st is best. Whole team, not just the starters.</p>
+      {% endif %}
+
+      {% if game.cohesion %}
+      <h3>Cohesion</h3>
+      <table>
+        <caption class="visually-hidden">How long each team's projected starters have played together</caption>
+        <thead>
+          <tr>
+            <th scope="col">Projected starters</th>
+            <th scope="col">{{ game.away.abbreviation }} (away)</th>
+            <th scope="col">{{ game.home.abbreviation }} (home)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for row in game.cohesion.rows %}
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            <td>{{ row.away }}</td>
+            <td>{{ row.home }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+      {% if game.cohesion.note %}<p>{{ game.cohesion.note }}</p>{% endif %}
+      <p class="muted">Counts cover last season and this one, playoffs included.{% if game.cohesion.typicalPair %} A typical lineup's average pair this season: {{ game.cohesion.typicalPair }}.{% endif %} <a href="/insights/">Has cohesion predicted results?</a></p>
+      {% endif %}
+
+      {% if game.analyticsRows %}
+      <h3>Last 10 analytics</h3>
+      <table>
+        <caption class="visually-hidden">Last ten games analytics for {{ game.away.displayName }} and {{ game.home.displayName }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Signal</th>
+            <th scope="col">{{ game.away.abbreviation }} (away)</th>
+            <th scope="col">{{ game.home.abbreviation }} (home)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for row in game.analyticsRows %}
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            <td>{{ row.away }}</td>
+            <td>{{ row.home }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+      <p class="muted">Possession-adjusted, from each team's last 10 box scores. Opponent 3-point % is mostly luck and tends to regress.</p>
+      {% endif %}

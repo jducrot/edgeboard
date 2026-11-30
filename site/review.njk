@@ -44,6 +44,10 @@ navCurrent: review
   {% endmacro %}
   {{ trackTable("t-compare", "You against the market and the stats, on the same " + t.compareGames + " games", "Who picked", t.compare) }}
   {{ trackTable("t-sides", "Where your picks go right or wrong", "When", t.sides) }}
+  {% if t.howPicked %}
+  {{ trackTable("t-quick", "Quick picks and picks you wrote out", "How you picked", t.howPicked) }}
+  <p class="muted">Quick picks are saved from a card's team buttons or the slate's "Pick the checked favorites". A quick pick backed by both the market and the stats counts in both rows.</p>
+  {% endif %}
   {% if t.learning %}
   <figure class="chart chart-wide">
     <figcaption id="learning-chart-summary">{{ t.learningSummary }}</figcaption>

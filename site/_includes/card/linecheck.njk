@@ -1,0 +1,85 @@
+{#- Line check and Upset Potential, as on the card. Shared by the pregame card and the live and finished cards. -#}
+      {% if game.lineCheck %}
+      {% set lc = game.lineCheck %}
+      {% if lc.potential %}
+      {% set up = lc.potential %}
+      <section aria-label="Upset Potential: {{ game.heading }}" class="upset-potential">
+        <p class="up-stat"><strong>Upset Potential:</strong> {{ up.dog }} {{ up.pct }}%, <span class="up-tier">{{ up.tier }}</span>{% if up.market != null %} <span class="muted">(market: {{ up.market }}%)</span>{% endif %}</p>
+        <details class="lc-more">
+          <summary>Why this number</summary>
+          <ul class="fact-list">
+            {%- for r in up.reasons %}
+            <li>{{ r }}</li>
+            {%- endfor %}
+          </ul>
+        </details>
+      </section>
+      {% endif %}
+      <section aria-label="Line check: {{ game.heading }}" class="linecheck">
+        <h3>Line check</h3>
+        {% if lc.alert %}
+        <details class="upset-alert">
+          <summary><svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="20" height="20"><path d="M10 2.5 18.5 17h-17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 8v4.5M10 14.6v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Upset Alert: {{ lc.alert.team }}</summary>
+          <ul class="fact-list">
+            {%- for r in lc.alert.reasons %}
+            <li>{{ r }}</li>
+            {%- endfor %}
+          </ul>
+        </details>
+        {% endif %}
+        <dl class="lc-margins">
+          <div><dt>Market</dt><dd>{{ lc.market }}</dd></div>
+          <div><dt>Stats</dt><dd>{{ lc.stats }}</dd></div>
+        </dl>
+        <p class="lc-verdict">{{ lc.verdict }}</p>
+        <div class="lc-sides">
+          {%- for col in [lc.away, lc.home] %}
+          <div>
+            <h4>Favors {{ col.abbr }} ({{ col.role }}{% if col.underdog %}, underdog{% endif %}): {{ col.counted }} of {{ col.total }} stats</h4>
+            {% if col.flags.length %}
+            {% if col.strong.length %}
+            <ul class="flags" role="list">
+              {%- for f in col.strong %}
+              <li><details class="flag"><summary>{{ f.label }}</summary><p>{{ f.detail }}</p></details></li>
+              {%- endfor %}
+            </ul>
+            {% endif %}
+            {% if col.weak.length %}
+            <p class="flags-weak-label">Weak:</p>
+            <ul class="flags" role="list">
+              {%- for f in col.weak %}
+              <li><details class="flag weak"><summary>{{ f.label }}</summary><p>{{ f.detail }}</p></details></li>
+              {%- endfor %}
+            </ul>
+            {% endif %}
+            {% else %}
+            <p class="muted">Nothing on the card.</p>
+            {% endif %}
+          </div>
+          {%- endfor %}
+        </div>
+        <p class="muted">Many of these stats measure the same thing, how well each team has been playing, so the counts are not separate pieces of evidence.</p>
+        <details class="lc-more">
+          <summary>How the stats number is built</summary>
+          <ul class="fact-list">
+            {%- for part in lc.parts %}
+            <li>{{ part | upperFirst }}.</li>
+            {%- endfor %}
+          </ul>
+          <p>{{ lc.meaning }}</p>
+          <p class="muted">Computed from season and recent scoring, home court, rest, and the minutes each team is missing tonight, nothing else. The market knows more than this model.</p>
+        </details>
+        {% if lc.uncertain.length %}
+        <details class="lc-more">
+          <summary>{{ lc.uncertain.length }} {% if lc.uncertain.length == 1 %}player{% else %}players{% endif %} uncertain</summary>
+          <ul class="fact-list">
+            {%- for u in lc.uncertain %}
+            <li>{{ u }}</li>
+            {%- endfor %}
+          </ul>
+          <p class="muted">Not priced into the stats number.</p>
+        </details>
+        {% endif %}
+        {% if lc.history %}<p class="muted">{{ lc.history }}</p>{% endif %}
+      </section>
+      {% endif %}

@@ -60,8 +60,10 @@ test("forms from other websites are refused; the app's own are accepted", async 
     { referer: "https://evil.example/page" },
   ];
   for (const headers of forged) {
-    const res = await postForm(server, "/refresh", {}, headers);
-    assert.equal(res.status, 403, `should refuse ${JSON.stringify(headers)}`);
+    for (const route of ["/refresh", "/predict/quick"]) {
+      const res = await postForm(server, route, { slateDate: "20261130", confidence: "3", from: "board", game: "1" }, headers);
+      assert.equal(res.status, 403, `${route} should refuse ${JSON.stringify(headers)}`);
+    }
   }
   const own = await postForm(server, "/refresh", {}, { "sec-fetch-site": "same-origin" });
   assert.equal(own.status, 303);

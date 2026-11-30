@@ -159,9 +159,25 @@ These run on every change, on macOS, Windows, and Linux:
 
 Each guard was broken on purpose once to confirm it fails.
 
+## Addendum: the slate redesign (November 30, 2026)
+
+The slate gained the "Tonight at a glance" board, an answer-first pregame card, and quick picks. Each new part was designed to the same baseline and is covered by the guards above, plus these:
+
+| Part | Criteria | How it meets them | Guard |
+|---|---|---|---|
+| Board table | 1.3.1, 1.4.10 | A real table named by its heading, a header cell per game row, and row groups. On narrow screens rows stack into labelled lines. Chromium keeps table semantics when CSS restacks rows but Safari drops them, so every part carries an explicit role. The visible labels are hidden from screen readers, since the headers already name each cell. | Named table with 7 column headers at 1280 and 320px. Explicit roles on every part. |
+| Bulk pick boxes | 3.3.2, 2.5.8, 3.2.2 | Each box is labelled "Pick BOS" and is 24px. Boxes start checked, and nothing saves until you choose a confidence and press the button. The result page lists what was saved and what was skipped, with reasons. | End-to-end bulk pick. Target size at both widths. |
+| Confidence buttons | 1.3.1, 2.1.1, 2.4.7, 1.4.1, 1.4.11 | Real radio buttons in a fieldset with a legend that spells out the scale. Arrow keys move between them. The focused one shows a 3px ring, and the chosen one is filled, a change in lightness, not hue alone. The borders are 3:1 or better against the card and the panel. Forced colors use Highlight. | Arrow keys, ring, and fill tested, then each broken once. |
+| Team buttons | 2.5.3, 1.4.1 | The visible text ("Pick MIN Market and stats") is the accessible name. Both buttons share colors and width, so the design never steers a side. | Equal colors and width tested. |
+| Win bar | 1.1.1, 1.4.1 | Decorative and hidden from screen readers. Both percentages are text, with "Chance to win" read first. | axe, contrast checks. |
+| Upset Alert banner | 1.4.1 | Says "Upset Alert:" in words, with a warning shape. Color only helps the eye. | axe in both schemes. |
+| Disclosures | 2.4.6, 4.1.2 | Native details and summary, each naming its contents ("Injuries and lineups · MIN 3 out, SAC 2 out"). | Tab walk, target size closed and open. |
+
+The text spacing check now also skips content clipped to 1px for screen readers, like the board's column headers on phones, instead of reporting it as lost.
+
 ## Limits of this audit
 
-- **Screen readers.** No screen reader (VoiceOver, NVDA, or JAWS) was run. Names, roles, states, and reading order were verified in the DOM and with axe. A manual pass with VoiceOver on the Mac and NVDA on the PC is recommended, focusing on the Line check flags, the charts' summaries and tables, and the pick form.
+- **Screen readers.** No screen reader (VoiceOver, NVDA, or JAWS) was run. Names, roles, states, and reading order were verified in the DOM and with axe. A manual pass with VoiceOver on the Mac and NVDA on the PC is recommended, focusing on the Line check flags, the charts' summaries and tables, the pick form, the board's stacked rows on a phone (VoiceOver on iOS especially), and the confidence buttons.
 - **Forced colors** were emulated in Chromium, not tested in Windows High Contrast on the PC.
 - **Zoom** was tested by viewport width (640px for 200%, 320px for 400%), which matches how CSS lays out a zoomed page, not with a browser's zoom control.
 - **Browsers.** All checks ran in Chromium. Safari and Firefox were not tested.
