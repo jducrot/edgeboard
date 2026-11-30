@@ -3,7 +3,7 @@
 
 import { getScoreboard } from "../../lib/espn.mjs";
 import { trackRecord } from "../../lib/trackrecord.mjs";
-import { confidenceChart, confidenceSummary, promiseAt, learningChart, learningSummary } from "../../lib/charts.mjs";
+import { confidenceChart, confidenceSummary, promiseAt, learningChart, learningSummary, learningFacts, LEARN_START } from "../../lib/charts.mjs";
 import { predictorStudy } from "../../lib/predictors.mjs";
 
 /** The track record, worded and formatted for the Review page. */
@@ -12,25 +12,50 @@ function trackView(t) {
   const pc = (x) => (x.games ? `${x.pct.toFixed(0)}%` : "–");
   const of = (x) => (x.games ? `${x.right} of ${x.games}` : "none yet");
   const row = (label, x, note = "") => ({ label, right: pc(x), count: of(x), note });
+  // The comparison uses the same games for all three, so it matches the
+  // learning curve. Your record on every graded pick follows it.
+  const f = learningFacts(t.series);
+  const same = (right) => ({ games: f.all.games, right, pct: (100 * right) / f.all.games });
   return {
     early: t.graded < 30,
     graded: t.graded,
-    compare: [
-      row("You", t.you),
-      row("The market's favorite", t.market),
-      row("The Line check's stats", t.stats, "Rebuilt from each pick's snapshot with the Line check's fitted weights, without minutes missing"),
-    ],
+    compareGames: f ? f.all.games : 0,
+    compare: f
+      ? [
+          row("You", same(f.all.you)),
+          row("The market's favorite", same(f.all.market)),
+          row("The Line check's stats", same(f.all.stats), "Rebuilt from each pick's snapshot with the Line check's fitted weights, without minutes missing"),
+          row("You, on every graded pick", t.you, "Includes games without a line or a stats pick"),
+        ]
+      : [row("You, on every graded pick", t.you)],
+    learningNotes: f
+      ? [
+          `Same team as the market: ${f.sameAsMarket} of ${f.all.games} picks.`,
+          f.against.games
+            ? `When you went against the market (${f.against.games} ${f.against.games === 1 ? "pick" : "picks"}): you were right ${f.against.you} ${f.against.you === 1 ? "time" : "times"}, the market ${f.against.market}. This is where your own read shows.`
+            : "You have not gone against the market yet.",
+        ]
+      : [],
     confidence: t.byConfidence.map((c) => row(`Confidence ${c.confidence}`, c, `Promises about ${promiseAt(c.confidence)}%`)),
     chart: confidenceChart(t.byConfidence),
     chartSummary: confidenceSummary(t.byConfidence),
-    learning: learningChart(t.series),
+    learning: learningChart(t.series) ? { narrow: learningChart(t.series, "narrow"), wide: learningChart(t.series, "wide") } : null,
     learningSummary: learningSummary(t.series),
+    learningStart: LEARN_START,
     learningRows: (() => {
       let right = 0;
       const word = (ok) => (ok ? "Right" : "Wrong");
       return t.series.map((s, i) => {
         if (s.you) right++;
-        return { n: i + 1, date: s.date, you: word(s.you), market: word(s.market), stats: word(s.stats), running: `${Math.round((100 * right) / (i + 1))}%` };
+        return {
+          n: i + 1,
+          date: s.date,
+          side: s.withMarket ? "With the market" : "Against",
+          you: word(s.you),
+          market: word(s.market),
+          stats: word(s.stats),
+          running: `${Math.round((100 * right) / (i + 1))}%`,
+        };
       });
     })(),
     sides: [

@@ -493,6 +493,27 @@ a {
   height: auto;
 }
 
+/* A chart that uses the card's full width. */
+.chart.chart-wide {
+  max-width: none;
+}
+
+/* The learning curve comes in two drawings. Only one is displayed, so
+   only one reaches screen readers. */
+.learning-wide {
+  display: none;
+}
+
+@media (min-width: 40em) {
+  .learning-narrow {
+    display: none;
+  }
+
+  .learning-wide {
+    display: block;
+  }
+}
+
 /* The newer charts: dots with likely-range lines, reference lines, and
    rings for this season. Marks use the chart color (3:1 or better on the
    card in both schemes), reference lines the text color, dashed. Meaning
@@ -541,21 +562,22 @@ a {
 .chart-line-you {
   fill: none;
   stroke: var(--chart-bar);
-  stroke-width: 2.5;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
 }
 
 .chart-line-market {
   fill: none;
   stroke: var(--text);
-  stroke-width: 2;
-  stroke-dasharray: 6 4;
+  stroke-width: 2.5;
+  stroke-dasharray: 10 6;
 }
 
 .chart-line-stats {
   fill: none;
   stroke: var(--text);
-  stroke-width: 2;
-  stroke-dasharray: 1.5 3.5;
+  stroke-width: 3;
+  stroke-dasharray: 0.1 6;
   stroke-linecap: round;
 }
 

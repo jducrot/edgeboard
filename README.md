@@ -137,14 +137,23 @@ ESPN's status (for example "Postponed") and is never treated as played.
 right compared with the market's favorite and the Line check's stats on
 the same games, then by confidence level, favorite or underdog (with the
 usual underdog rate at those spreads), home or road, and against the
-spread. The stats side is rebuilt from each pick's snapshot with the Line
-check's fitted weights. Once 10 picks are graded, a **learning curve**
-shows your running percent right, pick by pick, against the market's
-favorite and the stats on the same games: you as a solid line with a
+spread. The comparison counts you, the market, and the stats on the same
+games, the games where all three had a pick, and a last row gives your
+record on every graded pick. The stats side is rebuilt from each pick's
+snapshot with the Line check's fitted weights. Once 15 picks are graded,
+a **learning curve** shows your running percent right, pick by pick from
+pick 10 (before that, one pick moves the line 10 points or more), against
+the market's favorite and the stats: you as a thick solid line with a
 shaded likely range, the market dashed, the stats dotted, each labelled
-at its end. Its summary says where you stand overall and in your last 20
-picks against your earlier ones, and every pick is in a table under
-"Show the numbers". A **confidence chart** shows, for each confidence level, how often
+at its end with room to spare. The axis is zoomed to the data, starting
+at the nearest 10% below the lowest point, and the key says where it
+starts. It is drawn twice, wide for larger screens and narrow for phones,
+so the text stays readable, and only one is ever shown. Its summary gives
+each side's record on the same games, how often you picked the market's
+team (which is why the lines move together), and your last 20 picks
+against the ones before. Below it: how often you went against the market
+and how you and the market did on those picks, and every pick in a table
+under "Show the numbers". A **confidence chart** shows, for each confidence level, how often
 you were right (bars, with the percentage and pick count under each) next
 to what the level promises (a dashed line from a coin flip at 1 to a lock
 at 5), with a thin line through each bar for its likely range, which is

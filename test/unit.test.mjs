@@ -1222,32 +1222,49 @@ test("Review: the learning series runs oldest first, only on games all three cal
   const model = { coef: [1.5, 0.5, 0.25, 1, -0.08] };
   const t = trackRecord(rows, { lineModel: model });
   assert.deepEqual(t.series.map((s) => s.date), ["2026-11-01", "2026-11-20"], "oldest first, all three had a pick");
-  assert.deepEqual(t.series[0], { date: "2026-11-01", you: false, market: true, stats: false });
+  assert.deepEqual(t.series[0], { date: "2026-11-01", you: false, market: true, stats: false, withMarket: false });
   // The fitted weights: 1.5 + 0.5 × (10 - -10) = 11.5 for the home team.
   assert.equal(statsSide(JSON.parse(snap(120, 100)), model), "home");
   // A big road edge outweighs home court.
   assert.equal(statsSide(JSON.parse(snap(100, 120)), model), "away");
 });
 
-test("charts: the learning curve plots running percent right, labels apart, and says so in words", async () => {
+test("charts: the learning curve starts at pick 10, zooms its axis to the data, and keeps every label inside", async () => {
   const C = await import("../lib/charts.mjs");
-  const series = Array.from({ length: 40 }, (_, i) => ({ date: `d${i}`, you: i % 4 !== 0, market: i % 5 !== 0, stats: i % 3 !== 0 }));
-  assert.equal(C.learningChart(series.slice(0, 9)), null, "no chart under 10 picks");
-  const c = C.learningChart(series);
-  const y100 = c.grid.find((g) => g.label === "100%").y;
-  const y0 = c.grid.find((g) => g.label === "0%").y;
-  // The first point of your line: 0 right of 1, so it sits at 0%.
-  const [x1, firstY] = c.lines.you.points.split(" ")[0].split(",").map(Number);
-  assert.equal(x1, c.left);
-  assert.equal(firstY, y0);
-  const lastY = Number(c.lines.you.points.split(" ").at(-1).split(",")[1]);
-  assert.ok(Math.abs(lastY - (y0 + (y100 - y0) * 0.75)) < 0.2, "30 of 40 right sits at 75%");
-  const ys = c.labels.map((l) => l.y).sort((a, b) => a - b);
-  assert.ok(ys.every((y, i) => i === 0 || y - ys[i - 1] >= 12.99), "end labels never overlap (13 apart, allowing float rounding)");
-  assert.deepEqual(c.labels.map((l) => l.text).sort(), ["Market 80%", "Stats 65%", "You 75%"]);
+  const series = Array.from({ length: 40 }, (_, i) => ({ date: `d${i}`, you: i % 4 !== 0, market: i % 5 !== 0, stats: i % 3 !== 0, withMarket: i % 6 !== 0 }));
+  assert.equal(C.learningChart(series.slice(0, 14)), null, "no chart under 15 picks");
+  for (const size of ["narrow", "wide"]) {
+    const c = C.learningChart(series, size);
+    assert.equal(c.ticks[0].label, String(C.LEARN_START), "the lines start at pick 10");
+    assert.equal(c.lines.you.points.split(" ").length, 40 - C.LEARN_START + 1);
+    // Running % right from pick 10 on: the lowest is 60% (stats, 6 of 10), so the axis starts at 50%.
+    assert.equal(c.lo, 50, "the axis starts at the nearest 10% below the lowest point");
+    assert.equal(c.grid[0].label, "50%");
+    const y = (pct) => c.axisY + ((c.grid.at(-1).y - c.axisY) * (pct - c.lo)) / (Number(c.grid.at(-1).label.replace("%", "")) - c.lo);
+    const lastY = Number(c.lines.you.points.split(" ").at(-1).split(",")[1]);
+    assert.ok(Math.abs(lastY - y(75)) < 0.2, "30 of 40 right sits at 75%");
+    const ys = c.labels.map((l) => l.y).sort((a, b) => a - b);
+    assert.ok(ys.every((v, i) => i === 0 || v - ys[i - 1] >= 12.99), "end labels never overlap");
+    // Every label fits inside the drawing, at about 7.4 units per bold character.
+    for (const l of c.labels) assert.ok(l.x + 7.4 * l.text.length <= c.width, `${size}: "${l.text}" fits`);
+    assert.ok(c.labels.every((l) => l.y > 10 && l.y < c.height), "and inside top to bottom");
+  }
+  assert.equal(C.learningChart(series, "wide").width, 640);
+  // Tied results: the three labels sit centered on the shared line end.
+  const tied = Array.from({ length: 30 }, (_, i) => ({ date: `d${i}`, you: i % 3 !== 0, market: i % 3 !== 0, stats: i % 3 !== 0, withMarket: true }));
+  const t = C.learningChart(tied, "narrow");
+  const lineEnd = Number(t.lines.you.points.split(" ").at(-1).split(",")[1]) + 4;
+  assert.ok(Math.abs(t.labels.reduce((a, l) => a + l.y, 0) / 3 - lineEnd) < 0.2, "the tied group is centered on the line");
   const s = C.learningSummary(series);
-  assert.match(s, /^Learning curve: on the 40 games where you, the market, and the stats all had a pick, you were right 75% of the time, the market 80%, the stats 65%\. In your last 20 picks you were right 75%, 5 points behind the market\. In your first 20 you were 5 points behind the market\.$/);
-  assert.match(C.learningSummary(series.slice(0, 12)), /shaded range is wide/);
+  assert.equal(
+    s,
+    "Learning curve: on the 40 games where you, the market, and the stats all had a pick, you were right 30 times (75%), the market 32 (80%), and the stats 26 (65%). You picked the same team as the market in 33 of the 40, so your results and the market's mostly rise and fall together. In your last 20 picks: you 75%, the market 80%, the stats 65%. In your first 20: you 75%, the market 80%, the stats 65%.",
+  );
+  assert.match(C.learningSummary(tied), /each was right 20 times \(67%\)/, "identical records are said once");
+  assert.match(C.learningSummary(series.map((x, i) => ({ ...x, withMarket: i % 2 === 0 }))), /in only 20 of the 40, so your results often differ/);
+  assert.match(C.learningSummary(series.slice(0, 20)), /shaded range is wide/);
+  const f = C.learningFacts(series);
+  assert.deepEqual(f.against, { games: 7, you: 3, market: 5 }, "picks 0, 6, 12, 18, 24, 30, 36 went against the market");
 });
 
 test("charts: confidence bars carry likely ranges that contain them", async () => {

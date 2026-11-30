@@ -42,14 +42,17 @@ navCurrent: review
   </table>
   </div>
   {% endmacro %}
-  {{ trackTable("t-compare", "You against the market and the stats, on the same games", "Who picked", t.compare) }}
+  {{ trackTable("t-compare", "You against the market and the stats, on the same " + t.compareGames + " games", "Who picked", t.compare) }}
   {{ trackTable("t-sides", "Where your picks go right or wrong", "When", t.sides) }}
   {% if t.learning %}
-  {% set lc = t.learning %}
-  <figure class="chart">
+  <figure class="chart chart-wide">
     <figcaption id="learning-chart-summary">{{ t.learningSummary }}</figcaption>
-    <p class="chart-key"><span class="chart-key-you" aria-hidden="true"></span> Solid: you. <span class="chart-key-line" aria-hidden="true"></span> Dashed: the market's favorite. <span class="chart-key-dots" aria-hidden="true"></span> Dotted: the stats. Shaded: your likely range. Each point is the running percent right after that pick, oldest first.</p>
-    <svg class="chart-svg learning-chart" role="img" aria-labelledby="learning-chart-summary" viewBox="0 0 {{ lc.width }} {{ lc.height }}" focusable="false">
+    <p class="chart-key"><span class="chart-key-you" aria-hidden="true"></span> Solid: you. <span class="chart-key-line" aria-hidden="true"></span> Dashed: the market's favorite. <span class="chart-key-dots" aria-hidden="true"></span> Dotted: the stats. Shaded: your likely range. Each point is the running percent right after that pick, oldest first, from pick {{ t.learningStart }}. The axis starts at {{ t.learning.wide.lo }}%, not 0, so small changes show.</p>
+    {#- Two drawings of one chart: the wide one on larger screens, the narrow
+        one on phones, so the text stays readable. Only one is ever shown, so
+        screen readers meet exactly one. #}
+    {%- for lc in [t.learning.narrow, t.learning.wide] %}
+    <svg class="chart-svg learning-chart learning-{{ lc.size }}" role="img" aria-labelledby="learning-chart-summary" viewBox="0 0 {{ lc.width }} {{ lc.height }}" focusable="false">
       <g aria-hidden="true">
         {%- for g in lc.grid %}
         <line class="chart-grid" x1="{{ lc.left }}" x2="{{ lc.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
@@ -68,7 +71,15 @@ navCurrent: review
         <text class="chart-label" x="{{ (lc.left + lc.right) / 2 }}" y="{{ lc.titleY }}" text-anchor="middle">Picks, oldest to newest</text>
       </g>
     </svg>
+    {%- endfor %}
   </figure>
+  {% if t.learningNotes.length %}
+  <ul class="fact-list">
+    {%- for n in t.learningNotes %}
+    <li>{{ n }}</li>
+    {%- endfor %}
+  </ul>
+  {% endif %}
   <details class="chart-data">
     <summary>Show the numbers</summary>
     <div class="table-scroll" role="region" aria-labelledby="t-learning" tabindex="0">
@@ -78,6 +89,7 @@ navCurrent: review
         <tr>
           <th scope="col">Pick</th>
           <th scope="col">Date</th>
+          <th scope="col">Your pick</th>
           <th scope="col">You</th>
           <th scope="col">Market</th>
           <th scope="col">Stats</th>
@@ -89,6 +101,7 @@ navCurrent: review
         <tr>
           <th scope="row">{{ r.n }}</th>
           <td>{{ r.date }}</td>
+          <td>{{ r.side }}</td>
           <td>{{ r.you }}</td>
           <td>{{ r.market }}</td>
           <td>{{ r.stats }}</td>
@@ -130,7 +143,7 @@ navCurrent: review
     <summary>Show the numbers</summary>
     {{ trackTable("t-confidence", "How often you were right at each confidence level", "Confidence", t.confidence) }}
   </details>
-  <p class="muted">The market and the stats rows count only games where each had a pick.</p>
+  <p class="muted">The first three rows compare the same games: those where you, the market, and the stats all had a pick. The last row counts every graded pick.</p>
 </section>
 {% endif %}
 

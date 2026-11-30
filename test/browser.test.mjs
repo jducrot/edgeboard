@@ -261,9 +261,25 @@ async function checkChart(page, svgSelector, name, rows) {
   assert.ok(await caption.isVisible());
   assert.equal(await svg.locator(":scope > g").getAttribute("aria-hidden"), "true");
   assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
-  const details = page.locator(`figure:has(${svgSelector}) + details.chart-data`);
+  // The first "Show the numbers" after the chart (notes may sit between).
+  const details = page.locator(`figure:has(${svgSelector}) ~ details.chart-data`).first();
   assert.equal((await details.locator("summary").textContent()).trim(), "Show the numbers");
   assert.equal(await details.locator("table tbody tr").count(), rows, `${name}: every row is in the table`);
+}
+
+/**
+ * Every piece of text in a chart sits fully inside its drawing, so nothing
+ * is clipped at the edges (the learning curve's end labels once were).
+ */
+async function checkTextInside(page, svgSelector) {
+  const outside = await page.locator(svgSelector).evaluate((svg) => {
+    const [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number);
+    return [...svg.querySelectorAll("text")]
+      .map((t) => ({ text: t.textContent, b: t.getBBox() }))
+      .filter(({ b }) => b.x < -0.5 || b.y < -0.5 || b.x + b.width > w + 0.5 || b.y + b.height > h + 0.5)
+      .map(({ text, b }) => `"${text}" at ${b.x.toFixed(0)},${b.y.toFixed(0)} size ${b.width.toFixed(0)}x${b.height.toFixed(0)} in ${w}x${h}`);
+  });
+  assert.deepEqual(outside, [], `${svgSelector}: text outside the drawing`);
 }
 
 /** Each listed mark's color against the card it sits on, at 3:1 or better. */
@@ -319,8 +335,11 @@ test("learning curve: picks graded from real finished games draw a named, readab
   const seed = spawnSync(process.execPath, ["--input-type=module", "-e", `
     const { getScoreboard } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "lib", "espn.mjs")).href)});
     const { importPrediction } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "lib", "db.mjs")).href)});
-    const day = await getScoreboard("20260310");
-    const games = (day.games ?? day).filter((g) => g.statusState === "post");
+    const games = [];
+    for (const date of ["20260310", "20260311", "20260312"]) {
+      const day = await getScoreboard(date);
+      games.push(...(day.games ?? day).filter((g) => g.statusState === "post").map((g) => ({ ...g, et: date.slice(0, 4) + "-" + date.slice(4, 6) + "-" + date.slice(6) })));
+    }
     games.forEach((g, i) => {
       const snap = {
         game: { home: { abbreviation: g.home.abbreviation }, away: { abbreviation: g.away.abbreviation } },
@@ -328,24 +347,29 @@ test("learning curve: picks graded from real finished games draw a named, readab
         homeStats10: { net: 3, pace: 100 }, awayStats10: { net: -1, pace: 100 }, homeRest: {}, awayRest: {},
       };
       importPrediction({
-        uid: "learn-" + g.id, gameId: g.id, gameDateEt: "2026-03-10", gameLabel: g.away.abbreviation + " at " + g.home.abbreviation,
+        uid: "learn-" + g.id, gameId: g.id, gameDateEt: g.et, gameLabel: g.away.abbreviation + " at " + g.home.abbreviation,
         pick: i % 3 ? "home" : "away", pickTeam: i % 3 ? g.home.abbreviation : g.away.abbreviation, predictedMargin: null,
         confidence: 3, reasoning: "Test pick.", lineAtPrediction: g.home.abbreviation + " -3.5", snapshotJson: JSON.stringify(snap),
-        createdAtUtc: "2026-03-10T12:0" + (i % 10) + ":00Z", updatedAtUtc: "2026-03-10T12:00:00Z", retroTags: null, retroNotes: null, retroAtUtc: null,
+        createdAtUtc: g.et + "T12:" + String(i).padStart(2, "0") + ":00Z", updatedAtUtc: g.et + "T12:00:00Z", retroTags: null, retroNotes: null, retroAtUtc: null,
       });
     });
     console.log(games.length);
   `], { env: { ...process.env, EDGEBOARD_DATA_DIR: own.data }, encoding: "utf8" });
   const seeded = Number(seed.stdout.trim().split("\n").at(-1));
-  assert.ok(seeded >= 10, `at least 10 finished games to pick (got ${seeded}; ${seed.stderr.slice(0, 300)})`);
+  assert.ok(seeded >= 15, `at least 15 finished games to pick (got ${seeded}; ${seed.stderr.slice(0, 300)})`);
   const ownServer = await startServer(own);
   try {
     for (const scheme of ["light", "dark"]) {
       const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
       await page.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
-      await checkChart(page, "svg.learning-chart", "Learning curve", seeded);
+      // The wide drawing on a desktop, the narrow one hidden.
+      assert.ok(await page.locator("svg.learning-wide").isVisible());
+      assert.ok(!(await page.locator("svg.learning-narrow").isVisible()), "only one drawing is shown");
+      await checkChart(page, "svg.learning-wide", "Learning curve", seeded);
       assert.match(await page.locator("#learning-chart-summary").textContent(), new RegExp(`^Learning curve: on the ${seeded} games where you, the market, and the stats all had a pick`));
-      const labels = await page.locator("svg.learning-chart text.chart-value").allTextContents();
+      assert.match(await page.locator("#t-compare").textContent(), new RegExp(`on the same ${seeded} games$`), "the table counts the same games as the chart");
+      await checkTextInside(page, "svg.learning-wide");
+      const labels = await page.locator("svg.learning-wide text.chart-value").allTextContents();
       assert.deepEqual(labels.map((l) => l.split(" ")[0]).sort(), ["Market", "Stats", "You"], "each line is labelled in words");
       await checkMarks(page, "section.track", [
         [".chart-line-you", "stroke"],
@@ -370,6 +394,9 @@ test("learning curve: picks graded from real finished games draw a named, readab
       const narrow = await browser.newPage({ colorScheme: scheme, viewport: { width: 320, height: 640 } });
       await narrow.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
       assert.ok((await narrow.evaluate(() => document.documentElement.scrollWidth)) <= 320, `${scheme}: no sideways scroll at 320px`);
+      assert.ok(await narrow.locator("svg.learning-narrow").isVisible(), "the narrow drawing on a phone");
+      assert.ok(!(await narrow.locator("svg.learning-wide").isVisible()));
+      await checkTextInside(narrow, "svg.learning-narrow");
       await narrow.close();
     }
   } finally {
