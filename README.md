@@ -137,10 +137,18 @@ ESPN's status (for example "Postponed") and is never treated as played.
 right compared with the market's favorite and the Line check's stats on
 the same games, then by confidence level, favorite or underdog (with the
 usual underdog rate at those spreads), home or road, and against the
-spread. A **confidence chart** shows, for each confidence level, how often
+spread. The stats side is rebuilt from each pick's snapshot with the Line
+check's fitted weights. Once 10 picks are graded, a **learning curve**
+shows your running percent right, pick by pick, against the market's
+favorite and the stats on the same games: you as a solid line with a
+shaded likely range, the market dashed, the stats dotted, each labelled
+at its end. Its summary says where you stand overall and in your last 20
+picks against your earlier ones, and every pick is in a table under
+"Show the numbers". A **confidence chart** shows, for each confidence level, how often
 you were right (bars, with the percentage and pick count under each) next
 to what the level promises (a dashed line from a coin flip at 1 to a lock
-at 5). A visible one-sentence summary names the chart for screen readers,
+at 5), with a thin line through each bar for its likely range, which is
+wide when a level has few picks. A visible one-sentence summary names the chart for screen readers,
 and the numbers are in a table under "Show the numbers". Levels with fewer
 than 3 picks are listed but do not decide whether your record climbs with
 your confidence. Below it, every prediction with its result. Finished games
@@ -168,11 +176,20 @@ each scored only from what its card would have shown before tip-off.
   chance", "About the usual rate"),
   with tables for how many of the card's 13 stats backed the underdog and
   for upsets by spread size, and the Upset Alert's record on all games
-  and on new games since it was added.
+  and on new games since it was added. Two charts lead, with their tables
+  under "Show the numbers": a forest plot of every signal (a dot for how
+  many points above or below the usual upset rate its underdogs won, a
+  line for its likely range, a dashed mark at the usual rate, and a ring
+  for this season where it has 30 or more games), and a chart of how often
+  underdogs won by how many stats backed them, against the usual rate,
+  which shows the jump at 9.
 - **Is 40% really 40%?** Upset Potential's chances checked against what
   happened: for each game the chance is worked out only from earlier
   games, then grouped by the word the card would have shown, with a
-  plain verdict for each word and this season on its own.
+  plain verdict for each word and this season on its own. A calibration
+  chart leads: each word's predicted chance against how often the
+  underdog won, with likely ranges, a dashed "Perfect" diagonal, and rings
+  for this season. The table sits under "Show the numbers".
 - **Anatomy of an upset.** What underdogs actually did in the games they
   won: how often they out-shot the favorite, rebounded and protected the
   ball better, how far their 3-point shooting ran above their own average
@@ -553,9 +570,22 @@ The tests cover:
 - Your track record: you against the market and the stats on the same
   games, by confidence, side, and spread.
 - The confidence chart: bars and the promise line match the record, labels
-  never sit where marks can cross them, the visible summary names the
-  chart, the numbers are in a table, the marks measure 3:1 or better in
-  light and dark, and they stay visible in Windows High Contrast mode.
+  never sit where marks can cross them, each bar's likely range contains
+  it, the visible summary names the chart, the numbers are in a table, the
+  marks measure 3:1 or better in light and dark, and they stay visible in
+  Windows High Contrast mode.
+- The learning curve: graded from real finished games in a copy of its
+  own, oldest first, only on games all three called, running percent right
+  plotted where it belongs, end labels never overlapping, the three lines
+  solid, dashed, and dotted, marks at 3:1 in both schemes, axe clean, and
+  no sideways scrolling at 320px.
+- The Insights charts. The forest plot puts zero at the usual rate and
+  each dot inside its range, draws rings only at 30 games, and wraps long
+  labels. The stack chart places each dot in its range against the usual
+  bar. The calibration chart puts equal predictions and results on its
+  diagonal, at the right point between the tick labels. Each chart is
+  named by its visible summary, has its table under "Show the numbers",
+  and keeps its marks visible at 3:1 and in Windows High Contrast mode.
 - Streamlined cards: pregame stat tables sit inside "Full stats", no
   total is shown, flags run strongest first, and weak flags follow a
   "Weak:" label, with the grouping taken from the research.

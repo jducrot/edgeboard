@@ -25,60 +25,122 @@ navCurrent: insights
     <li><strong>Find the underdog and the spread.</strong> If DraftKings shows "Expected margin: CLE by 3.5", DAL is the underdog, and underdogs at 3.5 points usually win about {{ p.usualAt35 }} of the time. That is the number a signal has to beat.</li>
     {% if p.record %}<li><strong>Look for stats that back the underdog.</strong> Say the Record row shows DAL with the better record. That is "Better record this season" backing the underdog. Past underdogs in that spot won {{ p.record.won }} of {{ p.record.games }} games, against {{ p.record.usual }} usual at their spreads ({{ p.record.standing | lower }}).</li>{% endif %}
     <li><strong>Read the Line check.</strong> If its "Stats:" margin names DAL, the stats back the underdog, and past underdogs in that spot won {{ p.lineCheckDog.won }} of {{ p.lineCheckDog.games }}, against {{ p.lineCheckDog.usual }} usual. If it names CLE, the underdog won only {{ p.lineCheckFavorite.won }}. Each Line check now ends with this history.</li>
-    <li><strong>Count the stats backing the underdog.</strong> The second table below shows how often underdogs won depending on how many of the card's {{ p.statCount }} stats backed them. The list of those stats is under "How to read these tables".</li>
+    <li><strong>Count the stats backing the underdog.</strong> The second chart below shows how often underdogs won depending on how many of the card's {{ p.statCount }} stats backed them. The list of those stats is under "How to read these tables".</li>
   </ul>
 
-  <div class="table-scroll" role="region" aria-labelledby="t-upsets" tabindex="0">
-  <table>
-    <caption id="t-upsets">When each signal backed the underdog, over {{ p.lineGames }} games with a spread</caption>
-    <thead>
-      <tr>
-        <th scope="col">Signal, and where it is on the card</th>
-        <th scope="col">Times it backed the underdog</th>
-        <th scope="col">Underdog won (usual at those spreads)</th>
-        <th scope="col">Compared with usual</th>
-        <th scope="col">Upsets it backed</th>
-        <th scope="col">This season so far ({{ p.season }}): underdog won</th>
-      </tr>
-    </thead>
-    <tbody>
-      {%- for s in p.upsets %}
-      <tr>
-        <th scope="row">{{ s.label }}{% if s.group %} (a group of stats){% endif %}<br><span class="muted">{{ s.where }}</span></th>
-        <td>{{ s.games }}</td>
-        <td>{{ s.won }} ({{ s.usual }})</td>
-        <td>{{ s.standing }}</td>
-        <td>{{ s.caught }}</td>
-        <td>{{ s.current }}</td>
-      </tr>
-      {%- endfor %}
-    </tbody>
-  </table>
-  </div>
+  {% if p.forest %}
+  {% set fc = p.forest %}
+  <figure class="chart">
+    <figcaption id="forest-chart-summary">{{ p.forestSummary }}</figcaption>
+    <p class="chart-key"><span class="chart-key-dot" aria-hidden="true"></span> Dot: how many points more (or fewer) often each signal's underdogs won than underdogs usually do at the same spreads, with a line for its likely range (95%). <span class="chart-key-line" aria-hidden="true"></span> Dashed line: the usual rate. A range that crosses it could be chance. <span class="chart-key-ring" aria-hidden="true"></span> Ring: this season alone, where it has {{ p.ringMin }} or more games.</p>
+    <svg class="chart-svg forest-chart" role="img" aria-labelledby="forest-chart-summary" viewBox="0 0 {{ fc.width }} {{ fc.height }}" focusable="false">
+      <g aria-hidden="true">
+        <text class="chart-label" x="{{ fc.zero }}" y="{{ fc.top - 4 }}" text-anchor="middle">Usual rate</text>
+        {%- for r in fc.rows %}
+        {%- for l in r.lines %}
+        <text class="chart-label" x="{{ fc.left }}" y="{{ l.y }}">{{ l.text }}</text>
+        {%- endfor %}
+        <line class="chart-reference" x1="{{ fc.zero }}" x2="{{ fc.zero }}" y1="{{ r.markY - 6 }}" y2="{{ r.markY + 6 }}"/>
+        <line class="chart-range" x1="{{ r.low }}" x2="{{ r.high }}" y1="{{ r.markY }}" y2="{{ r.markY }}"/>
+        <line class="chart-range" x1="{{ r.low }}" x2="{{ r.low }}" y1="{{ r.markY - 4 }}" y2="{{ r.markY + 4 }}"/>
+        <line class="chart-range" x1="{{ r.high }}" x2="{{ r.high }}" y1="{{ r.markY - 4 }}" y2="{{ r.markY + 4 }}"/>
+        <circle class="chart-dot" cx="{{ r.x }}" cy="{{ r.markY }}" r="4.5"/>
+        {% if r.ring !== null %}<circle class="chart-ring" cx="{{ r.ring }}" cy="{{ r.markY }}" r="6.5"/>{% endif %}
+        {%- endfor %}
+        <line class="chart-grid" x1="{{ fc.left }}" x2="{{ fc.right }}" y1="{{ fc.axisY }}" y2="{{ fc.axisY }}"/>
+        {%- for t in fc.ticks %}
+        <text class="chart-label" x="{{ t.x }}" y="{{ fc.tickY }}" text-anchor="middle">{{ t.label }}</text>
+        {%- endfor %}
+        <text class="chart-label" x="{{ (fc.left + fc.right) / 2 }}" y="{{ fc.titleY }}" text-anchor="middle">Points above or below the usual upset rate</text>
+      </g>
+    </svg>
+  </figure>
+  {% endif %}
+  <details class="chart-data">
+    <summary>Show the numbers</summary>
+    <div class="table-scroll" role="region" aria-labelledby="t-upsets" tabindex="0">
+    <table>
+      <caption id="t-upsets">When each signal backed the underdog, over {{ p.lineGames }} games with a spread</caption>
+      <thead>
+        <tr>
+          <th scope="col">Signal, and where it is on the card</th>
+          <th scope="col">Times it backed the underdog</th>
+          <th scope="col">Underdog won (usual at those spreads)</th>
+          <th scope="col">Compared with usual</th>
+          <th scope="col">Upsets it backed</th>
+          <th scope="col">This season so far ({{ p.season }}): underdog won</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for s in p.upsets %}
+        <tr>
+          <th scope="row">{{ s.label }}{% if s.group %} (a group of stats){% endif %}<br><span class="muted">{{ s.where }}</span></th>
+          <td>{{ s.games }}</td>
+          <td>{{ s.won }} ({{ s.usual }})</td>
+          <td>{{ s.standing }}</td>
+          <td>{{ s.caught }}</td>
+          <td>{{ s.current }}</td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
 
-  <div class="table-scroll" role="region" aria-labelledby="t-stack" tabindex="0">
-  <table>
-    <caption id="t-stack">How often underdogs won, by how many of the card's {{ p.statCount }} stats backed them</caption>
-    <thead>
-      <tr>
-        <th scope="col">Stats backing the underdog</th>
-        <th scope="col">Games</th>
-        <th scope="col">Underdog won (usual at those spreads)</th>
-        <th scope="col">Compared with usual</th>
-      </tr>
-    </thead>
-    <tbody>
-      {%- for b in p.stack %}
-      <tr>
-        <th scope="row">{{ b.label }}</th>
-        <td>{{ b.games }}</td>
-        <td>{{ b.won }} ({{ b.usual }})</td>
-        <td>{{ b.standing }}</td>
-      </tr>
-      {%- endfor %}
-    </tbody>
-  </table>
-  </div>
+  {% if p.stackChart %}
+  {% set sc = p.stackChart %}
+  <figure class="chart">
+    <figcaption id="stack-chart-summary">{{ p.stackSummary }}</figcaption>
+    <p class="chart-key"><span class="chart-key-dot" aria-hidden="true"></span> Dot: how often the underdog won, with a line for its likely range (95%). <span class="chart-key-usual" aria-hidden="true"></span> Short bar: how often underdogs usually win at those spreads. Under each: the share won, then the usual share.</p>
+    <svg class="chart-svg stack-chart" role="img" aria-labelledby="stack-chart-summary" viewBox="0 0 {{ sc.width }} {{ sc.height }}" focusable="false">
+      <g aria-hidden="true">
+        {%- for g in sc.grid %}
+        <line class="chart-grid" x1="{{ sc.left }}" x2="{{ sc.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
+        <text class="chart-label" x="{{ sc.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>
+        {%- endfor %}
+        {%- for c in sc.cols %}
+        {% if c.has %}
+        <line class="chart-usual" x1="{{ c.usualLeft }}" x2="{{ c.usualRight }}" y1="{{ c.usualY }}" y2="{{ c.usualY }}"/>
+        <line class="chart-range" x1="{{ c.x }}" x2="{{ c.x }}" y1="{{ c.high }}" y2="{{ c.low }}"/>
+        <line class="chart-range" x1="{{ c.x - 4 }}" x2="{{ c.x + 4 }}" y1="{{ c.high }}" y2="{{ c.high }}"/>
+        <line class="chart-range" x1="{{ c.x - 4 }}" x2="{{ c.x + 4 }}" y1="{{ c.low }}" y2="{{ c.low }}"/>
+        <circle class="chart-dot" cx="{{ c.x }}" cy="{{ c.y }}" r="5"/>
+        {% endif %}
+        <text class="chart-label" x="{{ c.x }}" y="{{ sc.labelY }}" text-anchor="middle">{{ c.label }}</text>
+        <text class="chart-value" x="{{ c.x }}" y="{{ sc.valueY }}" text-anchor="middle">{{ c.value }}</text>
+        <text class="chart-label" x="{{ c.x }}" y="{{ sc.usualLabelY }}" text-anchor="middle">{{ c.usual }}</text>
+        {%- endfor %}
+        <text class="chart-label" x="{{ (sc.left + sc.right) / 2 }}" y="{{ sc.titleY }}" text-anchor="middle">Stats backing the underdog</text>
+      </g>
+    </svg>
+  </figure>
+  {% endif %}
+  <details class="chart-data">
+    <summary>Show the numbers</summary>
+    <div class="table-scroll" role="region" aria-labelledby="t-stack" tabindex="0">
+    <table>
+      <caption id="t-stack">How often underdogs won, by how many of the card's {{ p.statCount }} stats backed them</caption>
+      <thead>
+        <tr>
+          <th scope="col">Stats backing the underdog</th>
+          <th scope="col">Games</th>
+          <th scope="col">Underdog won (usual at those spreads)</th>
+          <th scope="col">Compared with usual</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for b in p.stack %}
+        <tr>
+          <th scope="row">{{ b.label }}</th>
+          <td>{{ b.games }}</td>
+          <td>{{ b.won }} ({{ b.usual }})</td>
+          <td>{{ b.standing }}</td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
   {% if p.alert and p.alert.all %}
   <p><strong>The Upset Alert's rule:</strong> a card raises an Upset Alert only when {{ p.alert.stats }} or more of the {{ p.statCount }} stats favor the underdog. In past games those underdogs won {{ p.alert.all }}{% if p.alert.allAts %}, and covered the spread {{ p.alert.allAts }}{% endif %}. The {{ p.alert.stats }}-stat cutoff was picked after looking at these games, so it is also tracked on new games only. Since {{ p.alert.since }}, {{ p.alert.fresh }}.</p>
   {% endif %}
@@ -128,34 +190,64 @@ navCurrent: insights
 <section aria-labelledby="calibration-heading" class="card insight">
   <h2 id="calibration-heading">Is 40% really 40%?</h2>
   <p>Each card's Upset Potential gives the underdog a chance to win. Here is whether those chances came true: for each game, the chance is worked out only from the games before it, then grouped by the word the card would have shown.</p>
-  <p><strong>{{ cal.summary }}</strong></p>
-  <div class="table-scroll" role="region" aria-labelledby="t-calibration" tabindex="0">
-  <table>
-    <caption id="t-calibration">Upset Potential against what happened, over {{ cal.games }} games</caption>
-    <thead>
-      <tr>
-        <th scope="col">Upset Potential</th>
-        <th scope="col">Games</th>
-        <th scope="col">Predicted, on average</th>
-        <th scope="col">Underdog won</th>
-        <th scope="col">Verdict</th>
-        <th scope="col">This season so far ({{ p.season }})</th>
-      </tr>
-    </thead>
-    <tbody>
-      {%- for t in cal.tiers %}
-      <tr>
-        <th scope="row">{{ t.tier }}</th>
-        <td>{{ t.games }}</td>
-        <td>{{ t.predicted }}</td>
-        <td>{{ t.won }}</td>
-        <td>{{ t.verdict }}</td>
-        <td>{{ t.current }}</td>
-      </tr>
-      {%- endfor %}
-    </tbody>
-  </table>
-  </div>
+  {% if cal.chart %}
+  {% set cc = cal.chart %}
+  <figure class="chart">
+    <figcaption id="calibration-chart-summary">{{ cal.chartSummary }}</figcaption>
+    <p class="chart-key"><span class="chart-key-dot" aria-hidden="true"></span> Dot: each word's average predicted chance (across) and how often the underdog actually won (up), with a line for its likely range (95%). <span class="chart-key-line" aria-hidden="true"></span> Dashed diagonal: where prediction and result are equal. Below it, upsets came less often than predicted. <span class="chart-key-ring" aria-hidden="true"></span> Ring: this season alone, where it has {{ p.ringMin }} or more games.</p>
+    <svg class="chart-svg calibration-chart" role="img" aria-labelledby="calibration-chart-summary" viewBox="0 0 {{ cc.width }} {{ cc.height }}" focusable="false">
+      <g aria-hidden="true">
+        {%- for t in cc.ticks %}
+        <line class="chart-grid" x1="{{ cc.left }}" x2="{{ cc.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+        <text class="chart-label" x="{{ cc.left - 6 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+        <text class="chart-label" x="{{ t.x }}" y="{{ cc.axisY + 16 }}" text-anchor="middle">{{ t.label }}</text>
+        {%- endfor %}
+        <line class="chart-reference" x1="{{ cc.diagonal.x1 }}" y1="{{ cc.diagonal.y1 }}" x2="{{ cc.diagonal.x2 }}" y2="{{ cc.diagonal.y2 }}"/>
+        <text class="chart-label" x="{{ cc.perfect.x }}" y="{{ cc.perfect.y }}" transform="rotate(-45 {{ cc.perfect.x }} {{ cc.perfect.y }})">Perfect</text>
+        {%- for d in cc.dots %}
+        <line class="chart-range" x1="{{ d.x }}" x2="{{ d.x }}" y1="{{ d.high }}" y2="{{ d.low }}"/>
+        <line class="chart-range" x1="{{ d.capLeft }}" x2="{{ d.capRight }}" y1="{{ d.high }}" y2="{{ d.high }}"/>
+        <line class="chart-range" x1="{{ d.capLeft }}" x2="{{ d.capRight }}" y1="{{ d.low }}" y2="{{ d.low }}"/>
+        <circle class="chart-dot" cx="{{ d.x }}" cy="{{ d.y }}" r="5"/>
+        {% if d.ring %}<circle class="chart-ring" cx="{{ d.ring.x }}" cy="{{ d.ring.y }}" r="7"/>{% endif %}
+        <text class="chart-value" x="{{ d.labelX }}" y="{{ d.y + 4 }}" text-anchor="{{ d.anchor }}">{{ d.label }}</text>
+        {%- endfor %}
+        <text class="chart-label" x="{{ (cc.left + cc.right) / 2 }}" y="{{ cc.xTitleY }}" text-anchor="middle">Predicted chance</text>
+        <text class="chart-label" x="{{ cc.yTitleX }}" y="{{ cc.yTitleY }}" text-anchor="middle" transform="rotate(-90 {{ cc.yTitleX }} {{ cc.yTitleY }})">Underdog won</text>
+      </g>
+    </svg>
+  </figure>
+  {% endif %}
+  <details class="chart-data">
+    <summary>Show the numbers</summary>
+    <div class="table-scroll" role="region" aria-labelledby="t-calibration" tabindex="0">
+    <table>
+      <caption id="t-calibration">Upset Potential against what happened, over {{ cal.games }} games</caption>
+      <thead>
+        <tr>
+          <th scope="col">Upset Potential</th>
+          <th scope="col">Games</th>
+          <th scope="col">Predicted, on average</th>
+          <th scope="col">Underdog won</th>
+          <th scope="col">Verdict</th>
+          <th scope="col">This season so far ({{ p.season }})</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for t in cal.tiers %}
+        <tr>
+          <th scope="row">{{ t.tier }}</th>
+          <td>{{ t.games }}</td>
+          <td>{{ t.predicted }}</td>
+          <td>{{ t.won }}</td>
+          <td>{{ t.verdict }}</td>
+          <td>{{ t.current }}</td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
   <p class="muted">The number comes from the spread alone. Adding the stats was tested and made the chances less accurate on new games, so the stats appear on the card only as context.</p>
 </section>
 {% endif %}

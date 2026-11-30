@@ -6,11 +6,12 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { createRequire } from "node:module";
 import pw from "playwright";
 import Database from "better-sqlite3";
-import { makeSandbox, startServer, slatePaths, findOpenGame, request, postForm } from "./harness.mjs";
+import { makeSandbox, startServer, slatePaths, findOpenGame, request, postForm, ROOT } from "./harness.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = require.resolve("axe-core/axe.min.js");
@@ -221,7 +222,7 @@ test("confidence chart: named by its visible summary, numbers in a table, 3:1 ma
     assert.ok(await caption.isVisible());
     assert.equal(await svg.locator(":scope > g").getAttribute("aria-hidden"), "true", "inner marks stay out of the way");
     assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
-    const rows = page.locator("details.chart-data table tbody tr");
+    const rows = page.locator("figure:has(svg.confidence-chart) + details.chart-data table tbody tr");
     assert.equal(await rows.count(), 5, "every level is in the table");
     const colors = await page.evaluate(() => {
       const card = getComputedStyle(document.querySelector("section.track")).backgroundColor;
@@ -242,6 +243,138 @@ test("confidence chart: named by its visible summary, numbers in a table, 3:1 ma
   const fill = await forced.locator(".chart-bar").first().evaluate((el) => getComputedStyle(el).fill).catch(() => null);
   if (fill) assert.notEqual(fill, "none");
   await forced.close();
+});
+
+/**
+ * One chart's accessibility: an image named by its visible summary (which
+ * starts with the chart's name), marks hidden from screen readers, not a
+ * keyboard stop, followed by a "Show the numbers" table with `rows` rows.
+ */
+async function checkChart(page, svgSelector, name, rows) {
+  const svg = page.locator(svgSelector);
+  assert.equal(await svg.count(), 1, `${name}: one chart`);
+  assert.equal(await svg.getAttribute("role"), "img");
+  const caption = page.locator(`#${await svg.getAttribute("aria-labelledby")}`);
+  assert.equal(await caption.evaluate((el) => el.tagName), "FIGCAPTION");
+  assert.ok((await caption.textContent()).startsWith(`${name}: `), `${name}: the visible summary names the chart`);
+  assert.ok(await caption.isVisible());
+  assert.equal(await svg.locator(":scope > g").getAttribute("aria-hidden"), "true");
+  assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
+  const details = page.locator(`figure:has(${svgSelector}) + details.chart-data`);
+  assert.equal((await details.locator("summary").textContent()).trim(), "Show the numbers");
+  assert.equal(await details.locator("table tbody tr").count(), rows, `${name}: every row is in the table`);
+}
+
+/** Each listed mark's color against the card it sits on, at 3:1 or better. */
+async function checkMarks(page, cardSelector, marks, scheme) {
+  const colors = await page.evaluate(
+    ({ cardSelector, marks }) => {
+      const card = getComputedStyle(document.querySelector(cardSelector)).backgroundColor;
+      return marks.map(([sel, prop]) => {
+        const el = document.querySelector(sel);
+        return { sel, card, color: el ? getComputedStyle(el)[prop] : null };
+      });
+    },
+    { cardSelector, marks },
+  );
+  for (const c of colors) {
+    assert.ok(c.color, `${c.sel} is drawn`);
+    assert.ok(contrast(c.color, c.card) >= 3, `${scheme}: ${c.sel} ${contrast(c.color, c.card).toFixed(2)}:1`);
+  }
+}
+
+test("insights charts: upset signals, stats backing the underdog, and calibration, each named and readable", async (t) => {
+  if (!sandbox.hasHistory) return t.skip("no lineup history on this computer to copy");
+  for (const scheme of ["light", "dark"]) {
+    const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+    await page.goto(server.base + "/insights/", { waitUntil: "networkidle" });
+    await checkChart(page, "svg.forest-chart", "Upset signals chart", await page.locator("svg.forest-chart circle.chart-dot").count());
+    await checkChart(page, "svg.stack-chart", "Stats backing the underdog chart", 5);
+    await checkChart(page, "svg.calibration-chart", "Calibration chart", 3);
+    await checkMarks(page, "section[aria-labelledby=upsets-heading]", [
+      [".forest-chart .chart-dot", "fill"],
+      [".forest-chart .chart-range", "stroke"],
+      [".forest-chart .chart-reference", "stroke"],
+      [".stack-chart .chart-usual", "stroke"],
+    ], scheme);
+    await checkMarks(page, "section[aria-labelledby=calibration-heading]", [
+      [".calibration-chart .chart-dot", "fill"],
+      [".calibration-chart .chart-reference", "stroke"],
+    ], scheme);
+    await page.close();
+  }
+  const forced = await browser.newPage({ forcedColors: "active" });
+  await forced.goto(server.base + "/insights/", { waitUntil: "networkidle" });
+  for (const sel of [".forest-chart .chart-dot", ".stack-chart .chart-dot", ".calibration-chart .chart-dot"]) {
+    assert.notEqual(await forced.locator(sel).first().evaluate((el) => getComputedStyle(el).fill), "none", `${sel} stays visible in forced colors`);
+  }
+  await forced.close();
+});
+
+test("learning curve: picks graded from real finished games draw a named, readable curve", async () => {
+  // A copy of its own: picks on finished games from March 10, 2026, which
+  // EdgeBoard grades from ESPN when it starts. Works with or without history.
+  const own = await makeSandbox({ withHistory: false });
+  const seed = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    const { getScoreboard } = await import(${JSON.stringify(path.join(ROOT, "lib", "espn.mjs"))});
+    const { importPrediction } = await import(${JSON.stringify(path.join(ROOT, "lib", "db.mjs"))});
+    const day = await getScoreboard("20260310");
+    const games = (day.games ?? day).filter((g) => g.statusState === "post");
+    games.forEach((g, i) => {
+      const snap = {
+        game: { home: { abbreviation: g.home.abbreviation }, away: { abbreviation: g.away.abbreviation } },
+        homeForm: { avgPointsFor: 114, avgPointsAgainst: 110 }, awayForm: { avgPointsFor: 111, avgPointsAgainst: 112 },
+        homeStats10: { net: 3, pace: 100 }, awayStats10: { net: -1, pace: 100 }, homeRest: {}, awayRest: {},
+      };
+      importPrediction({
+        uid: "learn-" + g.id, gameId: g.id, gameDateEt: "2026-03-10", gameLabel: g.away.abbreviation + " at " + g.home.abbreviation,
+        pick: i % 3 ? "home" : "away", pickTeam: i % 3 ? g.home.abbreviation : g.away.abbreviation, predictedMargin: null,
+        confidence: 3, reasoning: "Test pick.", lineAtPrediction: g.home.abbreviation + " -3.5", snapshotJson: JSON.stringify(snap),
+        createdAtUtc: "2026-03-10T12:0" + (i % 10) + ":00Z", updatedAtUtc: "2026-03-10T12:00:00Z", retroTags: null, retroNotes: null, retroAtUtc: null,
+      });
+    });
+    console.log(games.length);
+  `], { env: { ...process.env, EDGEBOARD_DATA_DIR: own.data }, encoding: "utf8" });
+  const seeded = Number(seed.stdout.trim().split("\n").at(-1));
+  assert.ok(seeded >= 10, `at least 10 finished games to pick (got ${seeded}; ${seed.stderr.slice(0, 300)})`);
+  const ownServer = await startServer(own);
+  try {
+    for (const scheme of ["light", "dark"]) {
+      const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+      await page.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
+      await checkChart(page, "svg.learning-chart", "Learning curve", seeded);
+      assert.match(await page.locator("#learning-chart-summary").textContent(), new RegExp(`^Learning curve: on the ${seeded} games where you, the market, and the stats all had a pick`));
+      const labels = await page.locator("svg.learning-chart text.chart-value").allTextContents();
+      assert.deepEqual(labels.map((l) => l.split(" ")[0]).sort(), ["Market", "Stats", "You"], "each line is labelled in words");
+      await checkMarks(page, "section.track", [
+        [".chart-line-you", "stroke"],
+        [".chart-line-market", "stroke"],
+        [".chart-line-stats", "stroke"],
+        [".confidence-chart .chart-range-on-bar", "stroke"],
+      ], scheme);
+      // The three lines differ in shape, not only color.
+      const dashes = await page.evaluate(() => [".chart-line-you", ".chart-line-market", ".chart-line-stats"].map((c) => getComputedStyle(document.querySelector(c)).strokeDasharray));
+      assert.equal(new Set(dashes).size, 3, `solid, dashed, and dotted (${dashes.join(" | ")})`);
+      await page.close();
+      // The whole Review page with the curve on it, details open, through axe.
+      const context = await browser.newContext({ bypassCSP: true, colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+      const axePage = await context.newPage();
+      await axePage.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
+      await axePage.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+      await axePage.addScriptTag({ path: AXE });
+      const result = await axePage.evaluate((tags) => axe.run(document, { runOnly: { type: "tag", values: tags } }), WCAG_TAGS);
+      await context.close();
+      assert.deepEqual(result.violations.map((v) => `${v.id}: ${v.help}`), [], `${scheme}: no WCAG 2.2 A or AA violations with the curve on the page`);
+      // And no sideways scrolling at 320px.
+      const narrow = await browser.newPage({ colorScheme: scheme, viewport: { width: 320, height: 640 } });
+      await narrow.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
+      assert.ok((await narrow.evaluate(() => document.documentElement.scrollWidth)) <= 320, `${scheme}: no sideways scroll at 320px`);
+      await narrow.close();
+    }
+  } finally {
+    await ownServer.stop();
+    await own.cleanup();
+  }
 });
 
 test("insights: the upset study shows, and every table is labelled", async (t) => {

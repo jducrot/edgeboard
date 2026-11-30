@@ -486,10 +486,123 @@ a {
   border-top: 2px dashed var(--text);
 }
 
-.confidence-chart {
+.confidence-chart,
+.chart-svg {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* The newer charts: dots with likely-range lines, reference lines, and
+   rings for this season. Marks use the chart color (3:1 or better on the
+   card in both schemes), reference lines the text color, dashed. Meaning
+   never rests on color: a filled dot and a hollow ring differ in shape,
+   and the three learning-curve lines are solid, dashed, and dotted, each
+   labelled at its end. */
+.chart-dot {
+  fill: var(--chart-bar);
+}
+
+.chart-ring {
+  fill: none;
+  stroke: var(--chart-bar);
+  stroke-width: 2;
+}
+
+.chart-range {
+  stroke: var(--chart-bar);
+  stroke-width: 2;
+}
+
+.chart-usual {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.chart-reference {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+/* A likely-range line drawn over a bar: text color on a halo of the card
+   color, so it shows on the bar and on the card alike. */
+.chart-range-halo {
+  stroke: var(--surface);
+  stroke-width: 5;
+}
+
+.chart-range-on-bar {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.chart-line-you {
+  fill: none;
+  stroke: var(--chart-bar);
+  stroke-width: 2.5;
+}
+
+.chart-line-market {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+.chart-line-stats {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-dasharray: 1.5 3.5;
+  stroke-linecap: round;
+}
+
+/* The shaded likely range adds context to the solid line; its numbers are
+   also in the table, so it is not needed to read the chart. */
+.chart-band {
+  fill: var(--chart-bar);
+  fill-opacity: 0.15;
+  stroke: none;
+}
+
+.chart-key-dot,
+.chart-key-ring,
+.chart-key-you,
+.chart-key-dots,
+.chart-key-usual {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.chart-key-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--chart-bar);
+}
+
+.chart-key-ring {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  border: 2px solid var(--chart-bar);
+}
+
+.chart-key-you {
+  width: 1.25rem;
+  border-top: 3px solid var(--chart-bar);
+}
+
+.chart-key-dots {
+  width: 1.25rem;
+  border-top: 3px dotted var(--text);
+}
+
+.chart-key-usual {
+  width: 1rem;
+  border-top: 3px solid var(--text);
 }
 
 .chart-bar {
@@ -531,6 +644,45 @@ a {
 
   .chart-promise {
     stroke: Highlight;
+  }
+
+  .chart-dot {
+    fill: CanvasText;
+  }
+
+  .chart-ring,
+  .chart-range,
+  .chart-line-you {
+    stroke: CanvasText;
+  }
+
+  .chart-usual,
+  .chart-reference,
+  .chart-line-market,
+  .chart-line-stats,
+  .chart-range-on-bar {
+    stroke: Highlight;
+  }
+
+  .chart-range-halo {
+    stroke: Canvas;
+  }
+
+  .chart-band {
+    fill: Highlight;
+  }
+
+  .chart-key-dot,
+  .chart-key-ring,
+  .chart-key-you,
+  .chart-key-dots,
+  .chart-key-usual {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+
+  .chart-key-dot {
+    background: CanvasText;
   }
 
   .chart-label,

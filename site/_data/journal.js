@@ -3,7 +3,7 @@
 
 import { getScoreboard } from "../../lib/espn.mjs";
 import { trackRecord } from "../../lib/trackrecord.mjs";
-import { confidenceChart, confidenceSummary, promiseAt } from "../../lib/charts.mjs";
+import { confidenceChart, confidenceSummary, promiseAt, learningChart, learningSummary } from "../../lib/charts.mjs";
 import { predictorStudy } from "../../lib/predictors.mjs";
 
 /** The track record, worded and formatted for the Review page. */
@@ -18,11 +18,21 @@ function trackView(t) {
     compare: [
       row("You", t.you),
       row("The market's favorite", t.market),
-      row("The Line check's stats", t.stats, "Rebuilt from each pick's snapshot, without fresh absences"),
+      row("The Line check's stats", t.stats, "Rebuilt from each pick's snapshot with the Line check's fitted weights, without minutes missing"),
     ],
     confidence: t.byConfidence.map((c) => row(`Confidence ${c.confidence}`, c, `Promises about ${promiseAt(c.confidence)}%`)),
     chart: confidenceChart(t.byConfidence),
     chartSummary: confidenceSummary(t.byConfidence),
+    learning: learningChart(t.series),
+    learningSummary: learningSummary(t.series),
+    learningRows: (() => {
+      let right = 0;
+      const word = (ok) => (ok ? "Right" : "Wrong");
+      return t.series.map((s, i) => {
+        if (s.you) right++;
+        return { n: i + 1, date: s.date, you: word(s.you), market: word(s.market), stats: word(s.stats), running: `${Math.round((100 * right) / (i + 1))}%` };
+      });
+    })(),
     sides: [
       row("You picked the favorite", t.favorite),
       row("You picked the underdog", t.underdog, t.underdog.usualPct != null ? `Underdogs at those spreads usually win ${t.underdog.usualPct.toFixed(0)}%` : ""),
@@ -206,14 +216,18 @@ export default async function () {
   const correct = rows.filter((p) => p.pick_correct === 1).length;
 
   let usualAt = null;
+  let lineModel = null;
   try {
-    usualAt = predictorStudy().usualAt;
+    const study = predictorStudy();
+    usualAt = study.usualAt;
+    lineModel = study.lineModel;
   } catch {
-    // Without lineup history, the underdog comparison is left out.
+    // Without lineup history, the underdog comparison is left out, and the
+    // stats side falls back to the fixed weights.
   }
   return {
     predictions,
-    track: trackView(trackRecord(rows, { usualAt })),
+    track: trackView(trackRecord(rows, { usualAt, lineModel })),
     summary:
       predictions.length === 0
         ? "No predictions logged yet. Pick a game on the slate to start."

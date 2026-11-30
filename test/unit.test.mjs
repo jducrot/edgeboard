@@ -766,7 +766,7 @@ test("confidence chart: bars match the record, empty levels have none, the promi
   assert.equal(last, c.grid.find((g) => g.p === 100).y, "5 promises a lock");
   assert.equal(
     C.confidenceSummary(levels),
-    "Confidence chart: you were right 50% at 2 (1 of 2), 59% at 3 (13 of 22), 100% at 4 (4 of 4). Your record climbs with your confidence, which is what a well-calibrated record does.",
+    "Confidence chart: you were right 50% at 2 (1 of 2), 59% at 3 (13 of 22), 100% at 4 (4 of 4). Your record climbs with your confidence, which is what a well-calibrated record does. The lines through the bars show each likely range, which is wide below 10 picks.",
   );
   assert.match(C.confidenceSummary(levels.map((l) => (l.confidence === 4 ? { ...l, pct: 25, right: 1 } : l))), /does not climb steadily/);
   // One lucky pick at a low level does not decide the verdict.
@@ -1187,4 +1187,121 @@ test("line movement: the watch-list idea backs the team the spread moved toward"
   assert.equal(pick({ openLine: 2, homeLine: -0.5 }), "away");
   assert.equal(pick({ openLine: 2, homeLine: 3 }), null, "under 2 points");
   assert.equal(pick({ openLine: null, homeLine: 3 }), null, "no opening line");
+});
+
+/* --------------------------------- charts --------------------------------- */
+
+test("charts data: likely ranges bracket the upset gap, and calibration tiers say where they sit", () => {
+  const rows = spreadGames();
+  const usual = P.underdogCurve(rows);
+  const t = P.upsetTally(rows.filter((r) => r.homeLine === 12).slice(0, 60), usual);
+  assert.ok(t.diffLow < t.diff && t.diff < t.diffHigh, "the range brackets the gap");
+  assert.ok(Math.abs(t.diffHigh - t.diff - (t.diff - t.diffLow)) < 1e-9, "symmetric around it");
+  // Wider with fewer games.
+  const small = P.upsetTally(rows.filter((r) => r.homeLine === 12).slice(0, 20), usual);
+  assert.ok(small.diffHigh - small.diffLow > t.diffHigh - t.diffLow);
+});
+
+test("Review: the learning series runs oldest first, only on games all three called, with the fitted stats", async () => {
+  const { trackRecord, statsSide } = await import("../lib/trackrecord.mjs");
+  const snap = (homeFor, awayFor) => JSON.stringify({
+    game: { home: { abbreviation: "CLE" }, away: { abbreviation: "DAL" } },
+    homeForm: { avgPointsFor: homeFor, avgPointsAgainst: 110 }, awayForm: { avgPointsFor: awayFor, avgPointsAgainst: 110 },
+    homeRest: {}, awayRest: {},
+  });
+  const row = (id, date, homeScore, pick, line, s) => ({
+    id, game_date_et: date, created_at_utc: `${date}T12:00:00Z`, reconciled_at_utc: "x", final_home_score: homeScore, final_away_score: 100,
+    pick, pick_correct: (pick === "home") === homeScore > 100 ? 1 : 0, confidence: 3, line_at_prediction: line, snapshot_json: s,
+  });
+  // Newest first, as the database lists them. The 2nd has no line, so it is left out of the series.
+  const rows = [
+    row(3, "2026-11-20", 90, "home", "CLE -2.5", snap(120, 100)),
+    row(2, "2026-11-10", 110, "home", null, snap(120, 100)),
+    row(1, "2026-11-01", 110, "away", "CLE -2.5", snap(100, 120)),
+  ];
+  const model = { coef: [1.5, 0.5, 0.25, 1, -0.08] };
+  const t = trackRecord(rows, { lineModel: model });
+  assert.deepEqual(t.series.map((s) => s.date), ["2026-11-01", "2026-11-20"], "oldest first, all three had a pick");
+  assert.deepEqual(t.series[0], { date: "2026-11-01", you: false, market: true, stats: false });
+  // The fitted weights: 1.5 + 0.5 × (10 - -10) = 11.5 for the home team.
+  assert.equal(statsSide(JSON.parse(snap(120, 100)), model), "home");
+  // A big road edge outweighs home court.
+  assert.equal(statsSide(JSON.parse(snap(100, 120)), model), "away");
+});
+
+test("charts: the learning curve plots running percent right, labels apart, and says so in words", async () => {
+  const C = await import("../lib/charts.mjs");
+  const series = Array.from({ length: 40 }, (_, i) => ({ date: `d${i}`, you: i % 4 !== 0, market: i % 5 !== 0, stats: i % 3 !== 0 }));
+  assert.equal(C.learningChart(series.slice(0, 9)), null, "no chart under 10 picks");
+  const c = C.learningChart(series);
+  const y100 = c.grid.find((g) => g.label === "100%").y;
+  const y0 = c.grid.find((g) => g.label === "0%").y;
+  // The first point of your line: 0 right of 1, so it sits at 0%.
+  const [x1, firstY] = c.lines.you.points.split(" ")[0].split(",").map(Number);
+  assert.equal(x1, c.left);
+  assert.equal(firstY, y0);
+  const lastY = Number(c.lines.you.points.split(" ").at(-1).split(",")[1]);
+  assert.ok(Math.abs(lastY - (y0 + (y100 - y0) * 0.75)) < 0.2, "30 of 40 right sits at 75%");
+  const ys = c.labels.map((l) => l.y).sort((a, b) => a - b);
+  assert.ok(ys.every((y, i) => i === 0 || y - ys[i - 1] >= 12.99), "end labels never overlap (13 apart, allowing float rounding)");
+  assert.deepEqual(c.labels.map((l) => l.text).sort(), ["Market 80%", "Stats 65%", "You 75%"]);
+  const s = C.learningSummary(series);
+  assert.match(s, /^Learning curve: on the 40 games where you, the market, and the stats all had a pick, you were right 75% of the time, the market 80%, the stats 65%\. In your last 20 picks you were right 75%, 5 points behind the market\. In your first 20 you were 5 points behind the market\.$/);
+  assert.match(C.learningSummary(series.slice(0, 12)), /shaded range is wide/);
+});
+
+test("charts: confidence bars carry likely ranges that contain them", async () => {
+  const C = await import("../lib/charts.mjs");
+  const c = C.confidenceChart([1, 2, 3, 4, 5].map((n) => ({ confidence: n, games: n === 2 ? 0 : 8, right: n === 2 ? 0 : 6, pct: n === 2 ? null : 75 })));
+  for (const b of c.bars.filter((b) => b.has)) assert.ok(b.rangeTop < b.y && b.y < b.rangeBottom, "the bar top sits inside its range");
+  assert.equal(c.bars[1].rangeTop, null, "no range without picks");
+  assert.match(C.confidenceSummary([{ confidence: 3, games: 4, right: 3, pct: 75 }]), /likely range, which is wide below 10 picks/);
+});
+
+test("charts: the forest plot puts zero at the usual rate, ranges around dots, rings only at 30 games", async () => {
+  const C = await import("../lib/charts.mjs");
+  const sig = (label, diff, half, current = null) => ({ label, games: 200, diff, diffLow: diff - half, diffHigh: diff + half, current });
+  const signals = [
+    sig("Short", 2, 6, { games: 40, diff: 8 }),
+    sig("A much longer signal label that cannot fit on one line at this width", -1, 4, { games: 12, diff: 3 }),
+    sig("Clear", 9, 5),
+  ];
+  const c = C.forestChart(signals);
+  assert.deepEqual(c.rows.map((r) => r.lines[0].text.split(" (")[0]), ["Clear", "Short", "A much longer signal label that cannot fit on"]);
+  assert.equal(c.rows[2].lines.length, 2, "a long label wraps");
+  const tick = (label) => c.ticks.find((t) => t.label === label).x;
+  assert.equal(c.zero, tick("0"), "the usual-rate line sits at the 0 tick");
+  assert.ok(Math.abs(tick("+5") - tick("0") - (tick("0") - tick("-5"))) < 0.2, "an even scale on both sides of zero");
+  for (const r of c.rows) assert.ok(r.low < r.x && r.x < r.high, "each dot inside its range");
+  assert.notEqual(c.rows[1].ring, null, "40 games this season: a ring");
+  assert.equal(c.rows[2].ring, null, "12 games: no ring");
+  assert.match(C.forestSummary(signals), /^Upset signals chart: "Clear" \(\+9\.0 points\) clears the usual upset rate\. Every other signal's range includes it\./);
+  assert.match(C.forestSummary(signals.slice(0, 2)), /^Upset signals chart: every signal's likely range includes the usual upset rate/);
+});
+
+test("charts: the stack chart and the calibration chart place dots, ranges, and the line where the numbers say", async () => {
+  const C = await import("../lib/charts.mjs");
+  const band = (label, wonPct, usualPct, diffLow) => ({ label, games: 60, wonPct, wonLow: wonPct - 10, wonHigh: wonPct + 10, usualPct, diffLow });
+  const bands = [band("None", 16, 20, -9), band("1 to 3", 28, 29, -4), band("4 to 6", 37, 37, -5), band("7 to 8", 40, 41, -8), band("9 or more", 65, 45, 8)];
+  const s = C.stackChart(bands);
+  for (const col of s.cols) assert.ok(col.high < col.y && col.y < col.low, "each dot inside its range");
+  assert.ok(s.cols[4].usualY > s.cols[4].y, "at 9 or more the dot sits above the usual bar");
+  assert.equal(
+    C.stackSummary(bands),
+    "Stats backing the underdog chart: with 9 or more stats behind it, the underdog won 65% of 60 games, against 45% usual, clearly above the usual rate. At every other count the range includes the usual rate.",
+  );
+  const tier = (t, p, w, fit, current = { games: 0 }) => ({ tier: t, games: 300, predictedPct: p, wonPct: w, wonLow: w - 5, wonHigh: w + 5, fit, current });
+  const tiers = [tier("Low", 16, 16, "on", { games: 35, predictedPct: 16, wonPct: 23 }), tier("Moderate", 32, 26, "below"), tier("High", 47, 45, "on")];
+  const c = C.calibrationChart(tiers);
+  const low = c.dots[0];
+  // On the diagonal: predicted equals won, so the dot lies on the dashed line.
+  const t = (low.x - c.diagonal.x1) / (c.diagonal.x2 - c.diagonal.x1);
+  assert.ok(Math.abs(c.diagonal.y1 + t * (c.diagonal.y2 - c.diagonal.y1) - low.y) < 0.2, "16% predicted, 16% won: on the line");
+  assert.ok(c.dots[1].y > c.diagonal.y1 + ((c.dots[1].x - c.diagonal.x1) / (c.diagonal.x2 - c.diagonal.x1)) * (c.diagonal.y2 - c.diagonal.y1), "Moderate sits below the line");
+  const tick = (p) => c.ticks.find((t) => t.p === p);
+  assert.ok(Math.abs((low.x - tick(0).x) / (tick(20).x - tick(0).x) - 16 / 20) < 0.01, "16% predicted sits 16/20 of the way to the 20% tick");
+  assert.ok(Math.abs((c.dots[1].y - tick(0).y) / (tick(20).y - tick(0).y) - 26 / 20) < 0.01, "26% won sits at 26% on the up axis");
+  assert.notEqual(c.dots[0].ring, null);
+  assert.equal(c.dots[1].ring, null, "no ring without 30 games");
+  assert.equal(C.calibrationSummary(tiers), "Calibration chart: Low and High sit on the line, within chance; Moderate sits below it: predicted 32%, won 26%.");
 });

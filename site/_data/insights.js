@@ -4,6 +4,7 @@
 import { cohesionIndex, cohesionBacktest } from "../../lib/cohesion.mjs";
 import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR, ALERT_STATS } from "../../lib/predictors.mjs";
 import { upsetAnatomy } from "../../lib/anatomy.mjs";
+import { forestChart, forestSummary, stackChart, stackSummary, calibrationChart, calibrationSummary, RING_MIN } from "../../lib/charts.mjs";
 
 function anatomySection() {
   const a = upsetAnatomy();
@@ -189,15 +190,10 @@ function alertSection(t) {
 function calibrationSection(cal) {
   if (!cal) return null;
   const range = { Low: "Low (under 25%)", Moderate: "Moderate (25 to 40%)", High: "High (40% or more)" };
-  // A tier "matches" when the gap is within about two standard errors.
-  const judge = (t) => {
-    if (!t.games) return "No games yet";
-    const p = t.predictedPct / 100;
-    const se = 100 * Math.sqrt((p * (1 - p)) / t.games);
-    const gap = t.wonPct - t.predictedPct;
-    if (Math.abs(gap) <= 2 * se) return "Matches, within chance";
-    return gap > 0 ? "Upsets came more often than predicted" : "Upsets came less often than predicted";
-  };
+  // The research decides whether each tier sits on the line, so the chart
+  // summary and this column always agree.
+  const judge = (t) =>
+    !t.games ? "No games yet" : t.fit === "on" ? "Matches, within chance" : t.fit === "above" ? "Upsets came more often than predicted" : "Upsets came less often than predicted";
   const tiers = cal.tiers.map((t) => ({
     tier: range[t.tier],
     games: count(t.games),
@@ -208,13 +204,11 @@ function calibrationSection(cal) {
       ? "No games yet"
       : `${pct(t.current.wonPct)} of ${count(t.current.games)} (predicted ${pct(t.current.predictedPct)})${t.current.games < SEASON_MIN ? ", too few to tell" : ""}`,
   }));
-  const off = cal.tiers.filter((t) => t.games && judge(t) !== "Matches, within chance");
   return {
     games: count(cal.games),
+    chart: calibrationChart(cal.tiers),
+    chartSummary: calibrationSummary(cal.tiers),
     tiers,
-    summary: off.length
-      ? `${off.map((t) => `"${t.tier}" ${t.wonPct < t.predictedPct ? "ran high" : "ran low"}: predicted ${pct(t.predictedPct)}, and underdogs won ${pct(t.wonPct)} of ${count(t.games)}`).join(". ")}. Read those numbers with that in mind.`
-      : "Each word matches what happened, within chance: the percentages can be taken at face value.",
   };
 }
 
@@ -322,6 +316,11 @@ function predictorSection(study) {
     injury: injurySection(study.injury),
     trend: trendSection(study.trend),
     lineTest: lineTestSection(study),
+    forest: forestChart(study.upsetSignals),
+    forestSummary: forestSummary(study.upsetSignals),
+    stackChart: stackChart(study.stack),
+    stackSummary: stackSummary(study.stack),
+    ringMin: RING_MIN,
     alert: alertSection(study.alertTest),
     calibration: calibrationSection(study.calibration),
     lineCheckVerdict: lineCheckVerdict(study.lineCheck),
