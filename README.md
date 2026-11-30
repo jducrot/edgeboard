@@ -34,22 +34,28 @@ Every game that has not started shows:
 
 - **The market**, in plain terms: the expected margin (the spread) and win
   probabilities with the bookmaker's cut removed. No total: it says
-  nothing about who wins.
+  nothing about who wins. When the spread has moved 2 or more points
+  since it opened, a line says so: "Spread moved from CLE -2.5 to CLE
+  -4.5 since it opened: 2 points toward CLE." Smaller moves are left out,
+  because half of all spreads move a point or more.
 - **Upset Potential**: the underdog's chance to win, as a number and a
   word, such as "CHA 40%, High", next to the market's own estimate from
   the moneylines. High is 40% or more, Moderate 25% to 40%, Low under 25%.
-  It is fitted to past games: mostly the spread (three in four upsets come
-  at spreads under 7 points), nudged by whether the Line check's stats
-  pick the underdog and how many of the 13 stats favor it. "Why this
-  number" lists each piece and says plainly that most upsets are decided
-  by a shooting night no stat can see coming, so even High means the
-  favorite usually wins.
+  The number comes from the spread alone: how often underdogs at that
+  spread have won, fitted to past games. Nudging it with the stats was
+  tested on new games and made it less accurate, so "Why this number"
+  shows the stats as context only, and says plainly that most upsets are
+  decided by a shooting night no stat can see coming, so even High means
+  the favorite usually wins. Insights checks that its chances come true.
 - **Line check**, laid out for scanning:
-  - An **Upset Alert** at the top when the stats pick the market's
-    underdog to win, or when at least 7 of the card's 13 counted stats
-    favor the underdog. Opening it gives each reason and how underdogs
-    did in past games like it (from the Insights research), worded as
-    "more than usual, but could be chance" where that is the honest read.
+  - An **Upset Alert** at the top only when 9 or more of the card's 13
+    counted stats favor the market's underdog, about 1 game in 20. Those
+    underdogs won 65% of 60 past games, against 45% usual at their
+    spreads. Opening it gives that record, the caution that the 9-stat
+    cutoff was picked after looking at those games, and how the rule has
+    done on new games since November 28, 2026. When 7 or 8 stats favor the
+    underdog, or the stats pick the underdog, the Line check shows a quiet
+    line with how such games went instead of an alert.
   - The market's margin and the stats margin side by side, then a
     one-line verdict.
   - Two columns, "Favors DAL" and "Favors CLE", each with a count out of
@@ -61,19 +67,22 @@ Every game that has not started shows:
     show the numbers behind it, including league ranks and the cohesion
     gap where they apply, and a flag that backs the underdog also shows
     how that stat did at spotting upsets. Home court is shown but not
-    counted.
+    counted. A note under the columns says that many of these stats
+    measure the same thing, so the counts are not separate evidence.
   - "How the stats number is built" and any uncertain players, folded
-    away until opened. The stats number uses last-10 net ratings scaled
-    for pace (or season scoring margins early on), +2.5 for home court,
-    -2 for a back-to-back, and points off for each team's minutes
-    missing: the minutes a game that players listed Out tonight played
-    over the last 10 games. A player out for a month costs nothing,
-    because his minutes already left the last 10. A starter hurt in the
-    last game costs his full share. The points per minute are learned
-    from past games (about 0.5 points per 10 minutes so far).
-    Questionable and doubtful players are not counted and are listed as
-    uncertain instead. Before lineup history has downloaded, it falls
-    back to -3 for each newly-out key player, capped at -6.
+    away until opened. The stats number is a fit to past games: home
+    court, the season scoring margins, the last-10 net ratings at the
+    game's pace, a back-to-back, and each team's minutes missing, each
+    weighed by how much it actually moved final margins, using only
+    earlier games. Each part is listed with its weight and its points,
+    and the parts add up to the number shown. Minutes missing are the
+    minutes a game that players listed Out tonight played over the last
+    10 games: a player out for a month costs nothing, and a starter hurt
+    in the last game costs his full share. Questionable and doubtful
+    players are not counted and are listed as uncertain instead. Before
+    300 past games exist, or without lineup history, it falls back to
+    fixed weights (+2.5 home court, -2 for a back-to-back, -3 for each
+    newly-out key player, capped at -6).
 - **Full stats**, folded away until opened: the matchup table (records,
   each offense against the other team's defense, last 10 and streak,
   rest, and a trend row such as "+6.1 last 10, +2.0 season: up 4.1",
@@ -158,7 +167,12 @@ each scored only from what its card would have shown before tip-off.
   words ("Clearly more than usual", "More than usual, but could be
   chance", "About the usual rate"),
   with tables for how many of the card's 13 stats backed the underdog and
-  for upsets by spread size.
+  for upsets by spread size, and the Upset Alert's record on all games
+  and on new games since it was added.
+- **Is 40% really 40%?** Upset Potential's chances checked against what
+  happened: for each game the chance is worked out only from earlier
+  games, then grouped by the word the card would have shown, with a
+  plain verdict for each word and this season on its own.
 - **Anatomy of an upset.** What underdogs actually did in the games they
   won: how often they out-shot the favorite, rebounded and protected the
   ball better, how far their 3-point shooting ran above their own average
@@ -168,7 +182,8 @@ each scored only from what its card would have shown before tip-off.
   (fatigue from 3 games in 4 nights or 4 in 6, bouncing back from a
   15-point loss, rolling after a 15-point win, winning and losing streaks,
   recent record against the spread, home or road record, earlier meetings,
-  playing above season level, home underdogs), each measured separately in
+  playing above season level, home underdogs, and a spread that moved 2 or
+  more points toward a team since it opened), each measured separately in
   the last two seasons. One earns a flag in the Line check only by beating
   the market in both seasons on its own: its cover rate's whole likely
   range above 50%, or its underdogs winning clearly more often than usual.
@@ -178,6 +193,10 @@ each scored only from what its card would have shown before tip-off.
   verdicts, with this season's result beside it. A group whose whole
   likely range is above 50%, but not above the 52.4% needed to profit,
   is named as a lean, not an edge.
+  Then how the stats estimate is weighed: the fitted weights, and a
+  before-and-after table of the fixed weights against the fitted ones on
+  the same games (how far off, winners picked, and how many strong
+  disagreements each called), with the spread for comparison.
 - **How much do injuries cost?** Points per 10 minutes missing beyond
   what the last-10 stats show, how much of that the spread already moves,
   and a before-and-after table: the Line check with no injury
@@ -513,9 +532,21 @@ The tests cover:
   since your pick.
 - WCAG 2.2 A and AA with axe in light and dark schemes, and reflow at
   320px.
-- Upset Potential: the fitted model recovers a known rule, the word
-  matches the number shown, and every pregame card with a spread shows it
-  with its reasons. The anatomy counts battles and judges shooting nights
+- Upset Potential: the number comes from the spread and never moves with
+  the stats, the word matches the number shown, the calibration check
+  predicts each game from earlier games only, and every pregame card with
+  a spread shows it with its reasons.
+- The fitted Line check: its weights equal a least-squares fit on earlier
+  games only, it falls back before 300 games, a later game never moves an
+  earlier game's weights, and the card's parts add up to the margin shown.
+- The Upset Alert: raised at 9 or more stats for the underdog and not at
+  8, with its record and caution, 7 or 8 stats get a quiet note instead,
+  and new games are counted only from the day after the data that chose
+  the cutoff.
+- Line movement: the opening spread is read from where ESPN keeps it, a
+  sign-flipped opening line is dropped, the card names moves of 2 or more
+  points toward the right team, and older history files gain the new
+  columns without losing games. The anatomy counts battles and judges shooting nights
   against each team's own average.
 - The pick form: no confidence is chosen for you, the browser and the
   server both refuse a pick without one, and there is no margin field.

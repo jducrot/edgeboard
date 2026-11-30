@@ -21,7 +21,8 @@ import { cohesionIndex, lineupCohesion, cohesionBacktest, cohesionNote } from ".
 import { predictorStudy, lineCheckNote } from "../../lib/predictors.mjs";
 import { minutesOut, minutesLine } from "../../lib/minutes.mjs";
 import { trendCell } from "../../lib/trends.mjs";
-import { sideFlags, withHistory, upsetAlert, rankFlags, COUNTED_TOTAL } from "../../lib/flags.mjs";
+import { lineMove } from "../../lib/linemove.mjs";
+import { stackNote, sideFlags, withHistory, upsetAlert, rankFlags, COUNTED_TOTAL } from "../../lib/flags.mjs";
 import { watchFlags } from "../../lib/watchlist.mjs";
 import { upsetPotential } from "../../lib/potential.mjs";
 import { upsetShootingLine } from "../../lib/anatomy.mjs";
@@ -167,7 +168,7 @@ function lineCheckView(check, g, { form, rest, awayStats, homeStats, awayStarter
     ),
     // Watch-list ideas that have beaten the market in both seasons.
     ...(study?.watchNow
-      ? watchFlags(study.watch, study.watchNow({ homeId: g.home.id, awayId: g.away.id, dateUtc: g.dateUtc }), check.marketHome)
+      ? watchFlags(study.watch, study.watchNow({ homeId: g.home.id, awayId: g.away.id, dateUtc: g.dateUtc }), check.marketHome, odds?.openAwaySpread ?? null)
       : []),
   ];
   const abbr = { away: g.away.abbreviation, home: g.home.abbreviation };
@@ -212,7 +213,11 @@ function lineCheckView(check, g, { form, rest, awayStats, homeStats, awayStarter
     away: column("away", "away"),
     home: column("home", "home"),
     // With no alert, the history line still says how underdogs fared.
-    history: alert ? null : lineCheckNote(study, check.statsHome, check.marketHome),
+    history: alert
+      ? null
+      : [lineCheckNote(study, check.statsHome, check.marketHome), stackNote({ flags, marketHome: check.marketHome, abbr, study })]
+          .filter(Boolean)
+          .join(" ") || null,
   };
 }
 
@@ -392,6 +397,10 @@ function oddsLine(odds, game, isFinal = false, awayStats = null, homeStats = nul
   }
   // No total: it says nothing about who wins, and the research never found
   // a use for it.
+
+  // A large move since the line opened: the market reacting to news.
+  const moved = lineMove(odds, game);
+  if (moved) items.push(moved);
 
   // Devigged win probabilities from the moneylines, instead of raw prices.
   const pA = impliedProb(odds.awayMoneyline);
@@ -623,6 +632,7 @@ export default async function () {
             awayStats,
             unlistedAbsences: [...awayR.unlisted, ...homeR.unlisted],
             minutes: { home: homeMin, away: awayMin, rate: study?.injuryRate ?? 0 },
+            model: study?.lineModel ?? null,
           });
         }
       }

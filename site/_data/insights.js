@@ -2,7 +2,7 @@
 // formatted, so the template only lays them out.
 
 import { cohesionIndex, cohesionBacktest } from "../../lib/cohesion.mjs";
-import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR } from "../../lib/predictors.mjs";
+import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR, ALERT_STATS } from "../../lib/predictors.mjs";
 import { upsetAnatomy } from "../../lib/anatomy.mjs";
 
 function anatomySection() {
@@ -122,7 +122,7 @@ function injurySection(inj) {
     leftoverStarter: leftover > 0 ? pts((leftover * 30) / 10) : null,
     verdict:
       best === minutes
-        ? `Weighing minutes is the most accurate of the three, and it is the one on the cards. The gains are small: the three are within ${fine(spread)} of each other, on games that are hard to call within ${pts(minutes.miss)}.`
+        ? `Weighing minutes is the most accurate of the three. The cards' Line check now weighs minutes inside its fitted model, shown in the section above. The gains are small: the three are within ${fine(spread)} of each other, on games that are hard to call within ${pts(minutes.miss)}.`
         : `"${best.label}" is the most accurate of the three right now, so weighing minutes has not yet earned its place. The three are within ${fine(spread)} of each other.`,
     rows: [none, old, minutes].map(row),
   };
@@ -166,6 +166,81 @@ function trendSection(trend) {
       dogs: t.dogs.games ? `${pct(t.dogs.wonPct)} of ${count(t.dogs.games)} (usual ${pct(t.dogs.usualPct)})` : "–",
       standing: t.dogs.games ? t.dogs.standing : "–",
       current: seasonDogs(t.current),
+    })),
+  };
+}
+
+function alertSection(t) {
+  if (!t) return null;
+  const since = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${t.since}T12:00:00Z`),
+  );
+  return {
+    stats: ALERT_STATS,
+    since,
+    all: t.all.games ? `${pct(t.all.wonPct)} of ${count(t.all.games)} (usual ${pct(t.all.usualPct)})` : null,
+    allAts: t.allAts.atsGames ? `${pct(t.allAts.atsPct)} of ${count(t.allAts.atsGames)}, likely range ${range(t.allAts.atsLow, t.allAts.atsHigh)}` : null,
+    fresh: t.new.games
+      ? `the underdog won ${count(t.new.won)} of ${count(t.new.games)} (${pct(t.new.wonPct)}, usual ${pct(t.new.usualPct)})${t.new.games < SEASON_MIN ? ", too few to tell yet" : ""}`
+      : "no finished game has met the rule yet",
+  };
+}
+
+function calibrationSection(cal) {
+  if (!cal) return null;
+  const range = { Low: "Low (under 25%)", Moderate: "Moderate (25 to 40%)", High: "High (40% or more)" };
+  // A tier "matches" when the gap is within about two standard errors.
+  const judge = (t) => {
+    if (!t.games) return "No games yet";
+    const p = t.predictedPct / 100;
+    const se = 100 * Math.sqrt((p * (1 - p)) / t.games);
+    const gap = t.wonPct - t.predictedPct;
+    if (Math.abs(gap) <= 2 * se) return "Matches, within chance";
+    return gap > 0 ? "Upsets came more often than predicted" : "Upsets came less often than predicted";
+  };
+  const tiers = cal.tiers.map((t) => ({
+    tier: range[t.tier],
+    games: count(t.games),
+    predicted: t.games ? pct(t.predictedPct) : "–",
+    won: t.games ? pct(t.wonPct) : "–",
+    verdict: judge(t),
+    current: !t.current.games
+      ? "No games yet"
+      : `${pct(t.current.wonPct)} of ${count(t.current.games)} (predicted ${pct(t.current.predictedPct)})${t.current.games < SEASON_MIN ? ", too few to tell" : ""}`,
+  }));
+  const off = cal.tiers.filter((t) => t.games && judge(t) !== "Matches, within chance");
+  return {
+    games: count(cal.games),
+    tiers,
+    summary: off.length
+      ? `${off.map((t) => `"${t.tier}" ${t.wonPct < t.predictedPct ? "ran high" : "ran low"}: predicted ${pct(t.predictedPct)}, and underdogs won ${pct(t.wonPct)} of ${count(t.games)}`).join(". ")}. Read those numbers with that in mind.`
+      : "Each word matches what happened, within chance: the percentages can be taken at face value.",
+  };
+}
+
+function lineTestSection(study) {
+  const t = study.lineTest;
+  const c = study.lineModel?.coef;
+  if (!t || !c) return null;
+  const pts = (n) => `${n.toFixed(2)} points`;
+  const [fixed, fitted] = t.variants;
+  return {
+    games: count(t.games),
+    trained: count(study.lineModel.games),
+    weights: [
+      { label: "Home court", value: `${c[0] >= 0 ? "+" : ""}${c[0].toFixed(1)} points for the home team` },
+      { label: "Season scoring margin gap", value: `×${c[1].toFixed(2)}: each point a game of season gap is worth ${c[1].toFixed(2)} points` },
+      { label: "Last-10 net rating gap, at the game's pace", value: `×${c[2].toFixed(2)}` },
+      { label: "Back-to-back", value: `${Math.abs(c[3]).toFixed(1)} points ${c[3] >= 0 ? "against" : "in favor of"} the tired team` },
+      { label: "Minutes missing", value: `${(Math.max(0, -c[4]) * 10).toFixed(1)} points for every 10 minutes a game of its last-10 rotation` },
+    ],
+    summary: `Fitted weights miss the final margin by ${pts(fitted.miss)} on average, against ${pts(fixed.miss)} for the fixed weights, and pick the winner ${pct(fitted.winnerPct)} of the time, against ${pct(fixed.winnerPct)}. They call a strong disagreement with the spread (6 points or more) on ${count(fitted.strong)} games instead of ${count(fixed.strong)}.${fitted.strong < fixed.strong / 2 ? " Most of the old strong disagreements came from the fixed weights being overconfident, not from the market missing something." : ""}`,
+    rows: t.variants.map((v) => ({
+      label: v.label,
+      miss: pts(v.miss),
+      winner: pct(v.winnerPct),
+      strong: v.label.startsWith("The spread") ? "–" : count(v.strong),
+      disagree: v.disagree.atsGames ? `${pct(v.disagree.atsPct)} of ${count(v.disagree.atsGames)}` : "–",
     })),
   };
 }
@@ -227,7 +302,7 @@ function predictorSection(study) {
     },
     upsets: study.upsetSignals.map((s) => upsetRow(s, study.totalUpsets)),
     stack: study.stack.map((b) => ({
-      label: b.label,
+      label: b.lo === ALERT_STATS ? `${b.label} (the Upset Alert)` : b.label,
       games: count(b.games),
       won: pct(b.wonPct),
       usual: pct(b.usualPct),
@@ -246,6 +321,9 @@ function predictorSection(study) {
     watch: watchSection(study.watch),
     injury: injurySection(study.injury),
     trend: trendSection(study.trend),
+    lineTest: lineTestSection(study),
+    alert: alertSection(study.alertTest),
+    calibration: calibrationSection(study.calibration),
     lineCheckVerdict: lineCheckVerdict(study.lineCheck),
     lineCheck: study.lineCheck.map((b) => ({
       label: b.label,

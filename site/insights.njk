@@ -79,6 +79,9 @@ navCurrent: insights
     </tbody>
   </table>
   </div>
+  {% if p.alert and p.alert.all %}
+  <p><strong>The Upset Alert's rule:</strong> a card raises an Upset Alert only when {{ p.alert.stats }} or more of the {{ p.statCount }} stats favor the underdog. In past games those underdogs won {{ p.alert.all }}{% if p.alert.allAts %}, and covered the spread {{ p.alert.allAts }}{% endif %}. The {{ p.alert.stats }}-stat cutoff was picked after looking at these games, so it is also tracked on new games only. Since {{ p.alert.since }}, {{ p.alert.fresh }}.</p>
+  {% endif %}
 
   <div class="table-scroll" role="region" aria-labelledby="t-spread" tabindex="0">
   <table>
@@ -119,6 +122,43 @@ navCurrent: insights
     <li><strong>What this cannot show yet:</strong> whether betting these underdogs would have paid. Underdog wins pay more than even money, but EdgeBoard does not store past moneyline prices.</li>
   </ul>
 </section>
+
+{% if p.calibration %}
+{% set cal = p.calibration %}
+<section aria-labelledby="calibration-heading" class="card insight">
+  <h2 id="calibration-heading">Is 40% really 40%?</h2>
+  <p>Each card's Upset Potential gives the underdog a chance to win. Here is whether those chances came true: for each game, the chance is worked out only from the games before it, then grouped by the word the card would have shown.</p>
+  <p><strong>{{ cal.summary }}</strong></p>
+  <div class="table-scroll" role="region" aria-labelledby="t-calibration" tabindex="0">
+  <table>
+    <caption id="t-calibration">Upset Potential against what happened, over {{ cal.games }} games</caption>
+    <thead>
+      <tr>
+        <th scope="col">Upset Potential</th>
+        <th scope="col">Games</th>
+        <th scope="col">Predicted, on average</th>
+        <th scope="col">Underdog won</th>
+        <th scope="col">Verdict</th>
+        <th scope="col">This season so far ({{ p.season }})</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for t in cal.tiers %}
+      <tr>
+        <th scope="row">{{ t.tier }}</th>
+        <td>{{ t.games }}</td>
+        <td>{{ t.predicted }}</td>
+        <td>{{ t.won }}</td>
+        <td>{{ t.verdict }}</td>
+        <td>{{ t.current }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">The number comes from the spread alone. Adding the stats was tested and made the chances less accurate on new games, so the stats appear on the card only as context.</p>
+</section>
+{% endif %}
 
 {% if insights.anatomy %}
 {% set a = insights.anatomy %}
@@ -219,7 +259,43 @@ navCurrent: insights
     </tbody>
   </table>
   </div>
-  <p class="muted">Profit at standard -110 odds needs {{ p.breakEven }}%. The stats estimate is rebuilt for each past game with the Line check's own rules: last-10 net ratings scaled for pace, 2.5 points for home court, 2 points for a back-to-back, and points off for each team's minutes missing, as the next section explains.</p>
+  <p class="muted">Profit at standard -110 odds needs {{ p.breakEven }}%. The stats estimate is rebuilt for each past game with the Line check's own rules: the fitted weights below once 300 earlier games exist, and the old fixed weights before that.</p>
+  {% if p.lineTest %}
+  {% set lt = p.lineTest %}
+  <h3>How the stats estimate is weighed</h3>
+  <p>The Line check's stats estimate is a fit to past games: each input is weighed by how much it actually moved final margins, using only the games before each one. Learned from {{ lt.trained }} games:</p>
+  <ul class="fact-list">
+    {%- for w in lt.weights %}
+    <li><strong>{{ w.label }}:</strong> {{ w.value }}</li>
+    {%- endfor %}
+  </ul>
+  <p>{{ lt.summary }}</p>
+  <div class="table-scroll" role="region" aria-labelledby="t-linefit" tabindex="0">
+  <table>
+    <caption id="t-linefit">Fixed weights against fitted weights, on the same {{ lt.games }} games</caption>
+    <thead>
+      <tr>
+        <th scope="col">Stats estimate</th>
+        <th scope="col">Off by, on average</th>
+        <th scope="col">Picked the winner</th>
+        <th scope="col">Strong disagreements with the spread</th>
+        <th scope="col">Disagreed by 3 or more: stats side covered</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for r in lt.rows %}
+      <tr>
+        <th scope="row">{{ r.label }}</th>
+        <td>{{ r.miss }}</td>
+        <td>{{ r.winner }}</td>
+        <td>{{ r.strong }}</td>
+        <td>{{ r.disagree }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
 </section>
 
 {% if p.injury %}

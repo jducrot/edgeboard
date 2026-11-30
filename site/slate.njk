@@ -115,6 +115,7 @@ eleventyComputed:
           </div>
           {%- endfor %}
         </div>
+        <p class="muted">Many of these stats measure the same thing, how well each team has been playing, so the counts are not separate pieces of evidence.</p>
         <details class="lc-more">
           <summary>How the stats number is built</summary>
           <ul class="fact-list">
@@ -123,7 +124,7 @@ eleventyComputed:
             {%- endfor %}
           </ul>
           <p>{{ lc.meaning }}</p>
-          <p class="muted">Computed from recent efficiency, home court, rest, and the minutes each team is missing tonight, nothing else. The market knows more than this model.</p>
+          <p class="muted">Computed from season and recent scoring, home court, rest, and the minutes each team is missing tonight, nothing else. The market knows more than this model.</p>
         </details>
         {% if lc.uncertain.length %}
         <details class="lc-more">

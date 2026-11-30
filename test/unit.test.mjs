@@ -184,6 +184,9 @@ test("lineup history drops postponed games stored as 0-0 by older versions", asy
   const { historyDb } = await import("../lib/history.mjs");
   const ids = historyDb().prepare("SELECT event_id FROM games ORDER BY event_id").all().map((r) => r.event_id);
   assert.deepEqual(ids, ["real"]);
+  // The same upgrade adds the opening-spread columns and keeps the game.
+  const real = historyDb().prepare("SELECT home_score, open_line, open_done FROM games WHERE event_id = 'real'").get();
+  assert.deepEqual(real, { home_score: 110, open_line: null, open_done: 0 }, "an old game is kept, waiting for its opening line");
 });
 
 /* ----------------------------- slate dates ------------------------------ */
@@ -573,22 +576,47 @@ test("flags: research history is added only to flags that back the underdog", ()
   assert.equal(fav.detail, "D.");
 });
 
-test("Upset Alert: raised when the stats pick the underdog or 7 of the 13 stats favor it, and not otherwise", () => {
+test("Upset Alert: raised only when 9 of the 13 stats favor the underdog, with its record and caution", () => {
   const abbr = { away: "DAL", home: "CLE" };
   const counted = (n, side) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, side, counted: true }));
-  // CLE favored by 5 (market), stats agree, few stats for DAL: no alert.
-  assert.equal(F.upsetAlert({ flags: counted(3, "away"), statsHome: 4, marketHome: 5, abbr }), null);
-  // Stats pick DAL, the underdog.
-  const a = F.upsetAlert({ flags: counted(3, "away"), statsHome: -2, marketHome: 5, abbr });
+  const study = {
+    alertTest: {
+      since: "2026-11-30",
+      all: { games: 60, wonPct: 65, usualPct: 44.9 },
+      allAts: { atsGames: 60, atsPct: 68.3 },
+      new: { games: 4, won: 3 },
+    },
+    stack: [{ lo: 7, games: 125, wonPct: 38.4, usualPct: 41.2, standing: "About the usual rate" }],
+  };
+  // The stats picking the underdog is no longer an alert by itself.
+  assert.equal(F.upsetAlert({ flags: counted(3, "away"), statsHome: -2, marketHome: 5, abbr, study }), null);
+  // Eight counted stats, plus an uncounted flag, is not enough.
+  assert.equal(F.upsetAlert({ flags: [...counted(8, "away"), { key: "home", side: "away", counted: false }], statsHome: 2, marketHome: 5, abbr, study }), null);
+  // Nine is.
+  const a = F.upsetAlert({ flags: counted(9, "away"), statsHome: -2, marketHome: 5, abbr, study });
   assert.equal(a.team, "DAL");
-  assert.match(a.reasons[0], /The stats pick DAL to win, but the market makes DAL the underdog against CLE/);
-  // Seven counted stats favor DAL even though the stats margin agrees with the market.
-  const b = F.upsetAlert({ flags: [...counted(7, "away"), { key: "home", side: "away", counted: false }], statsHome: 2, marketHome: 5, abbr });
-  assert.match(b.reasons[0], /^7 of the 13 counted stats favor DAL, the underdog/);
-  // Six counted plus an uncounted flag is not enough.
-  assert.equal(F.upsetAlert({ flags: [...counted(6, "away"), { key: "home", side: "away", counted: false }], statsHome: 2, marketHome: 5, abbr }), null);
+  assert.deepEqual(a.reasons, [
+    "9 of the 13 counted stats favor DAL, the underdog.",
+    "In past games where 9 or more did, the underdog won 65% of 60, against 45% usual at those spreads, and covered the spread 68% of the time.",
+    "Treat it as promising, not proven: that is only 60 games, and the 9-stat cutoff was picked after looking at them. On new games since November 30, 2026, the underdog won 3 of 4.",
+    "The Line check's stats also pick DAL to win.",
+  ]);
+  const none = F.upsetAlert({ flags: counted(9, "away"), statsHome: 2, marketHome: 5, abbr, study: { ...study, alertTest: { ...study.alertTest, new: { games: 0 } } } });
+  assert.match(none.reasons[2], /tracked on new games since November 30, 2026, and no finished game has met the rule yet\.$/);
   // No line, no alert.
-  assert.equal(F.upsetAlert({ flags: counted(9, "away"), statsHome: -3, marketHome: 0, abbr }), null);
+  assert.equal(F.upsetAlert({ flags: counted(10, "away"), statsHome: -3, marketHome: 0, abbr, study }), null);
+});
+
+test("Upset Alert's old rule: 7 or 8 stats for the underdog is a quiet note with its plain record", () => {
+  const abbr = { away: "DAL", home: "CLE" };
+  const counted = (n, side) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, side, counted: true }));
+  const study = { stack: [{ lo: 7, games: 125, wonPct: 38.4, usualPct: 41.2, standing: "About the usual rate" }] };
+  assert.equal(
+    F.stackNote({ flags: counted(7, "away"), marketHome: 5, abbr, study }),
+    "7 of the 13 counted stats favor DAL, the underdog. In past games like that, the underdog won 38% of 125, against 41% usual (about the usual rate).",
+  );
+  assert.equal(F.stackNote({ flags: counted(6, "away"), marketHome: 5, abbr, study }), null, "6 is not enough");
+  assert.equal(F.stackNote({ flags: counted(9, "away"), marketHome: 5, abbr, study }), null, "9 is the alert instead");
 });
 
 test("npm run dev opens the browser on Mac, Windows, and Linux, and only npm run dev does", async () => {
@@ -763,12 +791,16 @@ test("Upset Potential: the model fits, the tier follows the number shown, and th
   assert.ok(Math.abs(a - 0.5) < 0.15 && Math.abs(b + 0.2) < 0.05, `fitted ${a.toFixed(2)}, ${b.toFixed(2)}`);
 
   assert.deepEqual([tierOf(40), tierOf(39), tierOf(25), tierOf(24)], ["High", "Moderate", "Moderate", "Low"]);
-  const study = { usualAt: () => 39.6, potentialAt: () => 39.7 };
+  // The number is the spread's: the stats are context and never move it.
+  const study = { potentialAt: (spread) => (spread === 3.5 ? 39.6 : 20) };
   const up = upsetPotential({ study, spread: 3.5, statsPickDog: false, backing: 2, total: 13, dog: "CHA", fav: "MEM", marketDogPct: 41 });
+  const backed = upsetPotential({ study, spread: 3.5, statsPickDog: true, backing: 11, total: 13, dog: "CHA", fav: "MEM", marketDogPct: 41 });
   assert.deepEqual([up.pct, up.tier], [40, "High"], "40% shown is never called Moderate");
-  assert.match(up.reasons[0], /^The spread: MEM by 3\.5\. Underdogs at this spread have won about 40%/);
-  assert.match(up.reasons.join(" "), /The Line check's stats pick MEM, the favorite/);
+  assert.equal(backed.pct, up.pct, "11 stats backing the underdog does not change the number");
+  assert.match(up.reasons[0], /^The spread: MEM by 3\.5\. Underdogs at this spread have won about 40% of past games\. That is this number/);
+  assert.match(up.reasons.join(" "), /For context: the Line check's stats pick MEM, the favorite/);
   assert.match(up.reasons.join(" "), /2 of the 13 counted stats favor CHA/);
+  assert.match(up.reasons.join(" "), /The stats do not move this number/);
   assert.match(up.reasons.join(" "), /market's own estimate, from the moneylines: 41%\. About the same/);
   assert.match(up.reasons.at(-1), /a chance, not a call/);
   assert.equal(upsetPotential({ study, spread: 0, dog: "A", fav: "B" }), null, "no spread, no estimate");
@@ -980,4 +1012,179 @@ test("trends: the research recovers a trend that really matters, and finds none 
   const split = build(0).map((g, i) => (i < 130 ? { ...g, season: 2026 } : g));
   const two = P.evaluate(P.scoreGames(split)).trend.trends.find((t) => t.key === "l3s");
   assert.ok(two.current.games > 0 && two.current.games < two.dogs.games, `this season only (${two.current.games} of ${two.dogs.games})`);
+});
+
+/* --------------------------- the fitted Line check --------------------------- */
+
+// A six-team league, one game a day, so season margins, last-10 form, and
+// back-to-backs all vary. True strengths plus home court plus noise.
+const league = (n = 420) => {
+  let seed = 7;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const strength = [8, 4, 1, -1, -4, -8];
+  return Array.from({ length: n }, (_, i) => {
+    const h = Math.floor(random() * 6);
+    const a = (h + 1 + Math.floor(random() * 5)) % 6;
+    const margin = Math.round(3 + strength[h] - strength[a] + (random() - 0.5) * 24) || 1;
+    return {
+      eventId: `L${i}`, season: 2027, dateUtc: new Date(Date.UTC(2026, 9, 1, 23) + i * 86_400_000).toISOString(),
+      homeId: String(h), awayId: String(a), homeScore: 100 + Math.max(margin, 0), awayScore: 100 + Math.max(-margin, 0),
+      homeLine: Math.round(strength[h] - strength[a] + 3) || 1,
+    };
+  });
+};
+
+/** Least squares on the given rows, solved independently of the app's code. */
+function leastSquares(rows) {
+  const k = P.LINE_PARTS.length;
+  const A = Array.from({ length: k }, () => new Array(k + 1).fill(0));
+  for (const r of rows) {
+    const x = P.lineInputs(r);
+    for (let i = 0; i < k; i++) {
+      for (let j = 0; j < k; j++) A[i][j] += x[i] * x[j];
+      A[i][k] += x[i] * r.homeMargin;
+    }
+  }
+  for (let i = 1; i < k; i++) A[i][i] += 1e-3; // the same tiny ridge as the app
+  for (let c = 0; c < k; c++) {
+    let p = c;
+    for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let r = 0; r < k; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let j = c; j <= k; j++) A[r][j] -= f * A[c][j]; }
+  }
+  return A.map((row, i) => row[k] / row[i]);
+}
+
+test("fitted Line check: weights come from earlier games only, and fall back before 300", () => {
+  const games = league();
+  const rows = P.scoreGames(games);
+  assert.ok(rows.length > P.LINE_MODEL_GAMES + 20, `enough scored games (${rows.length})`);
+  assert.ok(rows.slice(0, P.LINE_MODEL_GAMES).every((r) => r.lineCoef === null), "no fitted weights before 300 earlier games");
+  assert.equal(P.statsMargin(rows[0]), P.legacyMargin(rows[0]), "the fixed formula until then");
+  for (const i of [P.LINE_MODEL_GAMES, rows.length - 1]) {
+    const want = leastSquares(rows.slice(0, i));
+    rows[i].lineCoef.forEach((c, j) => assert.ok(Math.abs(c - want[j]) < 1e-6, `game ${i}, weight ${j}: ${c} vs ${want[j]}`));
+    const dot = P.lineInputs(rows[i]).reduce((t, x, j) => t + x * rows[i].lineCoef[j], 0);
+    assert.equal(P.statsMargin(rows[i]), dot, "the margin is the weighed sum of the inputs");
+  }
+  assert.ok(Math.abs(rows.lineModel.coef[0] - 3) < 1.5, `home court close to the true 3 (got ${rows.lineModel.coef[0].toFixed(2)})`);
+  // Change the last game: no earlier game's weights may move.
+  const changed = games.map((g, i) => (i === games.length - 1 ? { ...g, homeScore: 300 } : g));
+  const again = P.scoreGames(changed);
+  assert.deepEqual(again.map((r) => r.lineCoef), rows.map((r) => r.lineCoef));
+  assert.notDeepEqual(again.lineModel.coef, rows.lineModel.coef, "the weights for upcoming games do include the last game");
+});
+
+test("fitted Line check on the card: named, weighed parts that add up, and the old formula without weights", async () => {
+  const { lineCheck } = await import("../lib/linecheck.mjs");
+  const game = { home: { abbreviation: "DET" }, away: { abbreviation: "ORL" } };
+  const form = (pf, pa) => ({ avgPointsFor: pf, avgPointsAgainst: pa });
+  const base = {
+    game, odds: { details: "DET -5.5" },
+    homeForm: form(116, 110), awayForm: form(108, 113),
+    homeStats: { net: 3.5, pace: 100 }, awayStats: { net: -9.5, pace: 100 },
+    homeRest: { backToBack: false }, awayRest: { backToBack: true },
+    homeInjuryItems: [], awayInjuryItems: [],
+  };
+  const model = { coef: [1.5, 0.5, 0.25, 1, -0.08], games: 1292 };
+  const lc = lineCheck({ ...base, model, minutes: { home: { missing: 20 }, away: { missing: 0 } } });
+  // 1.5 home + 0.5 × (6 - -5) + 0.25 × 13 + 1 (ORL tired) - 0.08 × 20
+  assert.equal(lc.statsHome, 9.7, "1.5 + 5.5 + 3.3 + 1 - 1.6, the rounded parts as shown");
+  assert.deepEqual(lc.parts, [
+    "home court for DET (+1.5)",
+    "season scoring margins (DET +6 per game, ORL -5), weighed ×0.50 (+5.5)",
+    "last-10 net ratings (DET +3.5, ORL -9.5 per 100, at ~100 possessions), weighed ×0.25 (+3.3)",
+    "ORL's back-to-back (-1 for them)",
+    "DET missing 20 minutes a game of its last-10 rotation (-1.6)",
+    "weights learned from 1,292 past games, each fitted only on the games before it",
+  ]);
+  // Four parts of 1.04 each: shown as 1.0, so the margin must be 4.0, not 4.2.
+  const even = lineCheck({
+    ...base,
+    homeForm: form(111, 110), awayForm: form(110, 110), homeStats: { net: 1, pace: 100 }, awayStats: { net: 0, pace: 100 },
+    model: { coef: [1.04, 1.04, 1.04, 1.04, 0], games: 400 },
+  });
+  const shown = even.parts.map((p) => /\(([+-][\d.]+)( for them)?\)$/.exec(p)).filter(Boolean).map((m) => Number(m[1]) * (m[2] ? -1 : 1));
+  assert.equal(even.statsHome, 4, "the margin is the sum of the parts as shown");
+  assert.equal(shown.reduce((a, b) => a + b, 0), even.statsHome);
+  const noMinutes = lineCheck({ ...base, model, minutes: { home: { missing: 20 }, away: null } });
+  assert.ok(!noMinutes.parts.some((p) => /minutes a game/.test(p)), "minutes count only when both teams' are known");
+  const fixed = lineCheck({ ...base, model: null });
+  assert.equal(fixed.statsHome, 17.5, "without weights: the old formula (net gap, 2.5 home, 2 for a back-to-back)");
+});
+
+test("Upset Potential: the calibration check predicts each game from earlier games only, by the card's words", () => {
+  // Two spreads: at 1.5 points underdogs win half the time, at 12 one in ten.
+  const games = [];
+  for (let i = 0; i < 600; i++) {
+    const close = i % 2 === 0;
+    const dogWins = close ? i % 4 === 0 : i % 20 === 1;
+    games.push({ season: i < 450 ? 2026 : 2027, homeLine: close ? 1.5 : 12, homeMargin: dogWins ? -3 : 5 });
+  }
+  const r = P.evaluate(games.map((g) => ({ ...g, home: {}, away: {} })));
+  const c = r.calibration;
+  assert.equal(c.games, 300, "predictions start after 300 earlier games");
+  const high = c.tiers.find((t) => t.tier === "High");
+  const low = c.tiers.find((t) => t.tier === "Low");
+  assert.equal(high.games, 150);
+  assert.ok(Math.abs(high.predictedPct - 50) < 2 && Math.abs(high.wonPct - 50) < 1, `close games: ${high.predictedPct}, ${high.wonPct}`);
+  assert.ok(Math.abs(low.predictedPct - 10) < 2 && Math.abs(low.wonPct - 10) < 1, `long shots: ${low.predictedPct}, ${low.wonPct}`);
+  assert.equal(c.tiers.find((t) => t.tier === "Moderate").games, 0);
+  assert.equal(high.current.games, 75, "this season: only the 2027 games");
+  assert.ok(c.brier > 0.15 && c.brier < 0.2);
+});
+
+test("Upset Alert research: counts every game, and separately only games since the rule was added", () => {
+  // The home team is a 3-point underdog but better on 12 of the 13 stats.
+  const view = (good) => ({
+    seasonMargin: good ? 5 : -5, seasonWinPct: good ? 0.7 : 0.3, lastWinPct: good ? 0.7 : 0.3, lastMargin: 0, last3Margin: 0,
+    stats: { net: good ? 5 : -5, ortg: good ? 115 : 105, drtg: good ? 105 : 115, efgMargin: good ? 3 : -3, trbPct: good ? 52 : 48, tovMargin: good ? 2 : -2, tpPct: good ? 38 : 33, pace: 100 },
+    missingRegulars: good ? 0 : 1, restDays: 1,
+  });
+  const days = ["2026-11-01", "2026-11-05", "2026-11-10", "2026-11-20", "2026-11-27", "2026-11-28", "2026-12-02", "2026-12-04"];
+  const rows = days.map((etDay, i) => ({
+    eventId: `a${i}`, season: 2027, etDay, homeLine: -3, homeMargin: i % 2 ? 4 : -4,
+    home: view(true), away: view(false), cohesion: { homePair: 30, awayPair: 10 },
+  }));
+  const t = P.evaluate(rows).alertTest;
+  assert.equal(t.since, P.ALERT_SINCE);
+  assert.equal(t.all.games, 8);
+  assert.equal(t.new.games, 3, "November 28 onward only");
+  assert.equal(t.new.won, 2, "games 5 and 7 were won by the underdog");
+});
+
+/* ----------------------------- line movement ----------------------------- */
+
+test("line movement: the opening spread is read from the team odds, and data errors are dropped", async () => {
+  const { openLineFrom, MAX_LINE_MOVE } = await import("../lib/history.mjs");
+  const odds = (open, live = false) => ({
+    items: [
+      ...(live ? [{ provider: { name: "ESPN Bet - Live Odds" }, awayTeamOdds: { open: { pointSpread: { american: "+20" } } } }] : []),
+      { provider: { name: "DraftKings" }, awayTeamOdds: { open: { pointSpread: { american: open } } } },
+    ],
+  });
+  assert.equal(openLineFrom(odds("+7.5"), 6.5), 7.5, "away +7.5 opening means home favored by 7.5");
+  assert.equal(openLineFrom(odds("-2", true), 1), -2, "the live line is never used");
+  assert.equal(openLineFrom(odds("-7.5"), 6.5), null, `a ${14}-point swing is a flipped sign, not a move (limit ${MAX_LINE_MOVE})`);
+  assert.equal(openLineFrom({ items: [{ provider: { name: "DraftKings" } }] }, 3), null, "no opening line, nothing stored");
+});
+
+test("line movement: the card names a move of 2 or more points, toward the right team", async () => {
+  const { lineMove } = await import("../lib/linemove.mjs");
+  const game = { home: { abbreviation: "CLE" }, away: { abbreviation: "DAL" } };
+  assert.equal(lineMove({ openAwaySpread: 2.5, currentAwaySpread: 4.5 }, game), "Spread moved from CLE -2.5 to CLE -4.5 since it opened: 2 points toward CLE.");
+  assert.equal(lineMove({ openAwaySpread: 1, currentAwaySpread: -2 }, game), "Spread moved from CLE -1 to DAL -2 since it opened: 3 points toward DAL.");
+  assert.equal(lineMove({ openAwaySpread: 2, currentAwaySpread: 0 }, game), "Spread moved from CLE -2 to even since it opened: 2 points toward DAL.");
+  assert.equal(lineMove({ openAwaySpread: 3, currentAwaySpread: 4.5 }, game), null, "1.5 points is ordinary");
+  assert.equal(lineMove({ openAwaySpread: -7.5, currentAwaySpread: 6.5 }, game), null, "a data error is not shown");
+  assert.equal(lineMove({ openAwaySpread: null, currentAwaySpread: 6.5 }, game), null);
+});
+
+test("line movement: the watch-list idea backs the team the spread moved toward", async () => {
+  const WL = await import("../lib/watchlist.mjs");
+  const pick = WL.WATCH.find((s) => s.key === "lineMove").pick;
+  assert.equal(pick({ openLine: 2, homeLine: 4.5 }), "home", "moved toward the home team");
+  assert.equal(pick({ openLine: 2, homeLine: -0.5 }), "away");
+  assert.equal(pick({ openLine: 2, homeLine: 3 }), null, "under 2 points");
+  assert.equal(pick({ openLine: null, homeLine: 3 }), null, "no opening line");
 });
