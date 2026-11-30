@@ -7,6 +7,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { createRequire } from "node:module";
 import pw from "playwright";
@@ -316,8 +317,8 @@ test("learning curve: picks graded from real finished games draw a named, readab
   // EdgeBoard grades from ESPN when it starts. Works with or without history.
   const own = await makeSandbox({ withHistory: false });
   const seed = spawnSync(process.execPath, ["--input-type=module", "-e", `
-    const { getScoreboard } = await import(${JSON.stringify(path.join(ROOT, "lib", "espn.mjs"))});
-    const { importPrediction } = await import(${JSON.stringify(path.join(ROOT, "lib", "db.mjs"))});
+    const { getScoreboard } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "lib", "espn.mjs")).href)});
+    const { importPrediction } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "lib", "db.mjs")).href)});
     const day = await getScoreboard("20260310");
     const games = (day.games ?? day).filter((g) => g.statusState === "post");
     games.forEach((g, i) => {
