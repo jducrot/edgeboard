@@ -35,6 +35,7 @@ import {
   basisText,
   boardGroup,
   trendWord,
+  minutesTile,
 } from "../../lib/slateview.mjs";
 import { stackNote, sideFlags, withHistory, upsetAlert, rankFlags, COUNTED_TOTAL } from "../../lib/flags.mjs";
 import { watchFlags } from "../../lib/watchlist.mjs";
@@ -584,9 +585,7 @@ function cardView({ g, odds, check, lcView, minutes, study, myRow, awayInj, home
     svl
       ? { label: "Stats vs the line", big: svl.big, small: svl.small }
       : { label: "Stats vs the line", big: "Not available", small: "needs a line and both teams' stats" },
-    minutesText
-      ? { label: "Minutes out tonight", big: minutesText, small: "a game, from the last 10 games" }
-      : { label: "Minutes out tonight", big: "Not available", small: "needs lineup history" },
+    minutesTile({ abbr, minutes, listedOut: { away: outCount(awayInj), home: outCount(homeInj) } }),
   ];
   const trend = study?.trendNow
     ? { away: trendWord(study.trendNow({ teamId: g.away.id, dateUtc: g.dateUtc })), home: trendWord(study.trendNow({ teamId: g.home.id, dateUtc: g.dateUtc })) }

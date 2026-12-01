@@ -1452,3 +1452,19 @@ test("line move: the direction and size behind the card's sentence", async () =>
   assert.deepEqual(moveOf({ openAwaySpread: 3, currentAwaySpread: 0.5 }), { toward: "away", points: 2.5 });
   assert.equal(moveOf({ openAwaySpread: 3, currentAwaySpread: 4 }), null);
 });
+
+test("slate view: the minutes tile says how many are listed out, so 0 minutes with players out reads right", () => {
+  const abbr = { away: "WSH", home: "CHA" };
+  const minutes = { away: { missing: 0 }, home: { missing: 3.2 } };
+  assert.deepEqual(V.minutesTile({ abbr, minutes, listedOut: { away: 4, home: 2 } }), {
+    label: "Recent minutes out",
+    big: "WSH 0 · CHA 3",
+    small: "a game, of the last 10 · listed out: WSH 4, CHA 2",
+  });
+  assert.equal(V.minutesTile({ abbr, minutes, listedOut: { away: 0, home: 2 } }).small, "a game, of the last 10 · listed out: WSH none, CHA 2");
+  assert.deepEqual(V.minutesTile({ abbr, minutes: { away: null, home: { missing: 3 } }, listedOut: { away: 4, home: 2 } }), {
+    label: "Recent minutes out",
+    big: "Not available",
+    small: "needs lineup history",
+  });
+});

@@ -61,7 +61,7 @@ eleventyComputed:
         <th scope="col" role="columnheader">Market</th>
         <th scope="col" role="columnheader">Upset Potential</th>
         <th scope="col" role="columnheader">Stats vs the line</th>
-        <th scope="col" role="columnheader">Minutes out</th>
+        <th scope="col" role="columnheader">Recent minutes out</th>
         <th scope="col" role="columnheader">Your pick</th>
       </tr>
     </thead>
@@ -75,7 +75,7 @@ eleventyComputed:
         <td role="cell"><span class="lbl" aria-hidden="true">Market</span>{{ r.market }}</td>
         <td role="cell"><span class="lbl" aria-hidden="true">Upset Potential</span>{{ r.upset }}</td>
         <td role="cell"><span class="lbl" aria-hidden="true">Stats vs the line</span>{{ r.stats }}</td>
-        <td role="cell"><span class="lbl" aria-hidden="true">Minutes out</span>{{ r.minutes }}</td>
+        <td role="cell"><span class="lbl" aria-hidden="true">Recent minutes out</span>{{ r.minutes }}</td>
         <td role="cell"><span class="lbl" aria-hidden="true">Your pick</span>
           {%- if r.pick %}<span class="saved">{{ r.pick }}</span>
           {%- elif r.canQuick %}<label class="check"><input type="checkbox" name="game" value="{{ r.id }}" form="quick-{{ slate.ymd }}" checked>Pick {{ r.favorite }}</label>

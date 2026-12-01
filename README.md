@@ -35,7 +35,7 @@ picked, and when the page was last updated. When any game is still to
 play, **Tonight at a glance** comes next: one table of every game with
 its tip-off, the market's favorite, spread, and win chance, Upset
 Potential, the stats against the line ("Agree", or "MIN by 15, 5.5
-more"), and minutes out for each team. The games sit in three groups:
+more"), and recent minutes out for each team. The games sit in three groups:
 
 - **Worth a closer look**: an Upset Alert, the stats and the market 3 or
   more points apart or picking different winners, or a spread of 3.5 or
@@ -63,9 +63,12 @@ Every game that has not started is laid out answer first:
    opened"). Smaller moves are left out, because half of all spreads move
    a point or more. No total: it says nothing about who wins.
 2. **Four numbers**, always away team first: Upset Potential (labelled as
-   a stat), the stats against the line, minutes out tonight, and how many
-   of the 13 stats back each team (the trend replaces that count when an
-   Upset Alert already gives it).
+   a stat), the stats against the line, recent minutes out with how many
+   players each team has listed Out, and how many of the 13 stats back
+   each team (the trend replaces that count when an Upset Alert already
+   gives it). Recent minutes count only what the players listed Out played
+   over the last 10 games, so a team can show 0 minutes with players out:
+   they have not played in that stretch.
 3. **The bottom line**: one or two sentences built by fixed rules from the
    numbers above, such as "MIN is a heavy favorite, and the stats like MIN
    even more. SAC wins a game like this about 1 time in 4." When the
