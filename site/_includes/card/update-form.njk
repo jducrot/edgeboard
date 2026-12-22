@@ -6,7 +6,7 @@
           <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
           <h3>Update your pick</h3>
           <fieldset>
-            <legend>Who wins?</legend>
+            <legend>Who wins? (required)</legend>
             <label>
               <input type="radio" name="pick" value="away" required{% if game.myPick.pick == "away" %} checked{% endif %}>
               {{ game.away.displayName }} (away)
@@ -18,7 +18,7 @@
           </fieldset>
           <div class="field">
             {% if game.view.confidence %}<p class="hint">Confidence check: {{ game.view.confidence }}</p>{% endif %}
-            <label for="confidence-edit-{{ game.id }}">Confidence (1 = coin flip, 5 = lock)</label>
+            <label for="confidence-edit-{{ game.id }}">Confidence (required, 1 = coin flip, 5 = lock)</label>
             <select id="confidence-edit-{{ game.id }}" name="confidence" required>
               {%- for n in [1, 2, 3, 4, 5] %}
               <option value="{{ n }}"{% if game.myPick.confidence == n %} selected{% endif %}>{{ n }}</option>

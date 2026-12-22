@@ -10,6 +10,7 @@
   --border-strong: #71717a;
   --accent: #4338ca;
   --accent-contrast: #ffffff;
+  --accent-hover: #3730a3;
   --link: #3730a3;
   --movement: #78350f;
   --focus: #4338ca;
@@ -27,6 +28,7 @@
        (about 9:1) as well as carrying readable labels. */
     --accent: #a5b4fc;
     --accent-contrast: #18181b;
+    --accent-hover: #c7d2fe;
     --link: #a5b4fc;
     --movement: #fcd34d;
     --focus: #a5b4fc;
@@ -930,8 +932,8 @@ button {
 }
 
 button:hover {
-  background: #3730a3;
-  border-color: #3730a3;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 /* Review page */
@@ -1119,6 +1121,14 @@ li.changed {
 }
 
 /* The board */
+
+.saved-note {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--panel);
+}
 
 .board {
   margin-top: 1rem;
@@ -1595,6 +1605,9 @@ dl.tiles {
   .seg label:has(input:checked) {
     background: Highlight;
     color: HighlightText;
+    /* Otherwise the browser paints a page-colored box behind the number,
+       which hides it. */
+    forced-color-adjust: none;
   }
 
   .pair button,

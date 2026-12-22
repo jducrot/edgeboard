@@ -22,7 +22,7 @@ eleventyComputed:
     stay real (only see-through), so arrow keys and screen readers work as
     usual. No default: every pick needs a deliberate confidence. -#}
 <fieldset class="sure">
-  <legend>How sure are you? <span class="scale">1 is a coin flip, 5 is a lock</span></legend>
+  <legend>How sure are you? (required) <span class="scale">1 is a coin flip, 5 is a lock</span></legend>
   <div class="seg">
     {%- for n in [1, 2, 3, 4, 5] %}
     <label><input type="radio" name="confidence" value="{{ n }}" required>{{ n }}</label>
@@ -99,7 +99,6 @@ eleventyComputed:
   </form>
   {% endif %}
 </section>
-<h2 class="visually-hidden">Game cards</h2>
 {% endif %}
 
 <ul class="card-grid" role="list">
@@ -147,7 +146,7 @@ eleventyComputed:
         {% endif %}
       </div>
       {% elif game.canPredict %}
-      <form class="decide" method="post" action="/predict/quick" aria-labelledby="call-{{ game.id }}">
+      <form class="decide" method="post" action="/predict/quick" aria-labelledby="call-{{ game.id }} game-{{ game.id }}-heading">
         <input type="hidden" name="gameId" value="{{ game.id }}">
         <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
         <input type="hidden" name="from" value="card">

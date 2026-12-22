@@ -74,7 +74,7 @@ Status is one of: **Pass**, **Pass after fix** (see the table above), or **Not a
 | 1.3.5 Identify Input Purpose (AA) | Not applicable | No fields collect information about the user. |
 | 1.4.1 Use of Color (A) | Pass | Every signal is also in words or shape: the winner named in text, weak flags with a "Weak:" label and dashed border, chart series as solid, dashed, and dotted lines labelled at their ends, this season as hollow rings against filled dots. |
 | 1.4.2 Audio Control (A) | Not applicable | No audio. |
-| 1.4.3 Contrast (Minimum) (AA) | Pass | axe on all HTML text, and a test on all SVG chart text (axe skips it): 4.5:1 or better in both schemes. |
+| 1.4.3 Contrast (Minimum) (AA) | Pass after fix (see the December 22 slate addendum) | axe on all HTML text, and a test on all SVG chart text (axe skips it): 4.5:1 or better in both schemes. |
 | 1.4.4 Resize Text (AA) | Pass | At 640px (200% zoom of a 1280px window) no page scrolls sideways and no content is lost. Chart text is real text and scales with zoom. |
 | 1.4.5 Images of Text (AA) | Pass | No images of text. Chart labels are SVG text. |
 | 1.4.10 Reflow (AA) | Pass after fixes 1 and 3 | No sideways scrolling at 320px or at 200% zoom, with disclosures closed and open. Research tables scroll inside named, keyboard-reachable regions, as data tables are allowed to. |
@@ -184,6 +184,19 @@ Each of the five charts now has a legend below it: what the chart shows, then a 
 - **1.4.11:** symbols use the chart's own classes, so they keep its contrast in light, dark, and forced colors.
 
 Guards: a unit test compares the marks each chart draws with the marks its legend explains. A browser test checks each legend's place, list, names, and colors.
+
+## Addendum: slate page audit (December 22, 2026)
+
+**Correction:** the 1.4.3 row above first said Pass, but in the dark scheme the solid buttons' text fell to 1.78:1 on hover. The dark button color changed during the first audit and its hover color did not. axe does not check hover states.
+
+| # | Criterion | Finding | Fix |
+|---|---|---|---|
+| 1 | 1.4.3 (AA) | Dark scheme: solid button text at 1.78:1 on hover. | A hover color for each scheme. A test hovers every kind of button on every page in both. |
+| 2 | High contrast (advisory) | The chosen confidence number could be hidden by the box the browser paints behind text. Seen in emulation. | `forced-color-adjust: none` on the chosen segment. To confirm on Windows. |
+| 3 | Status after saving (advisory) | A bulk pick returned to the board without saying what was saved. | "Saved: 3 picks with confidence 2: BOS, OKC, MIN." appears once under the board's heading and describes the board, where focus lands. |
+| 4 | 3.3.2 (advisory) | Nothing said confidence was required until the browser stopped you. | "(required)" in the question, and in the full forms. |
+| 5 | Landmark names (best practice) | Every card's form was named "Your call". | The name now includes the matchup. |
+| 6 | 1.3.1, valid markup (advisory) | A hidden "Game cards" heading sat level with the cards under it, and the lineups had a stray `</p>`. | Both removed. |
 
 ## Limits of this audit
 

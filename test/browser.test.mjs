@@ -216,6 +216,11 @@ test("the board: a named table at every width, its groups, and the bulk pick of 
   if (new URL(page.url()).hash === "#glance") {
     const cell = page.locator(`#glance tr:has(a[href="#game-${id}"]) td`).last();
     assert.match(await cell.textContent(), new RegExp(`${label.replace("Pick ", "")}, saved`), "the board shows the saved favorite");
+    const note = page.locator("#saved-note");
+    assert.equal(await note.textContent(), `Saved: 1 pick with confidence 2: ${label.replace("Pick ", "")}.`);
+    assert.equal(await page.locator("#glance").getAttribute("aria-describedby"), "saved-note", "read with the board, where focus lands");
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(await note.count(), 0, "shown once");
   } else {
     assert.match(await page.locator("main").textContent(), /picks? saved|skipped|picked/i, "a page lists what was saved and skipped");
   }
@@ -1001,4 +1006,52 @@ test("chart text contrast: every word in every chart at 4.5:1 or better, both sc
     await page.close();
   }
   assert.deepEqual(problems, [], `\n${problems.join("\n")}`);
+});
+
+test("hover: every button's text stays at 4.5:1 in both schemes, which axe does not check (1.4.3)", async () => {
+  const problems = [];
+  for (const scheme of ["light", "dark"]) {
+    const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+    await page.addInitScript(PAGE_HELPERS);
+    for (const p of await pages()) {
+      await page.goto(server.base + p, { waitUntil: "networkidle" });
+      await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+      const seen = new Set();
+      for (const button of await page.locator("button").all()) {
+        const kind = await button.evaluate((b) => b.className + (b.closest("form")?.className ?? ""));
+        if (seen.has(kind)) continue;
+        seen.add(kind);
+        await button.hover();
+        const [ratio, name] = await button.evaluate((b) => [__ratio(getComputedStyle(b).color, __bg(b)), __desc(b)]);
+        if (ratio < 4.5) problems.push(`${p} ${scheme}: ${name} ${ratio.toFixed(2)}:1`);
+      }
+      assert.ok(seen.size > 0, `${p} has a button to check`);
+    }
+    await page.close();
+  }
+  assert.deepEqual(problems, []);
+});
+
+test("slate structure: forms named by their game, no skipped headings, required said up front, the chosen number survives forced colors", async (t) => {
+  const page = await browser.newPage({ forcedColors: "active", viewport: { width: 1280, height: 900 } });
+  let checked = 0;
+  for (const p of await slatePaths(server)) {
+    await page.goto(server.base + p, { waitUntil: "networkidle" });
+    const got = await page.evaluate(() => ({
+      names: [...document.querySelectorAll("form.decide")].map((f) => f.getAttribute("aria-labelledby").split(" ").map((id) => document.getElementById(id)?.textContent.trim()).join(" ")),
+      levels: [...document.querySelectorAll("main :is(h1,h2,h3,h4)")].map((h) => Number(h.tagName[1])),
+      legends: [...document.querySelectorAll("fieldset legend")].map((l) => l.textContent),
+    }));
+    for (const n of got.names) assert.match(n, /^Your call .+ at .+/, "each pick form is named by its game");
+    assert.equal(new Set(got.names).size, got.names.length, "no two pick forms share a name");
+    got.levels.forEach((l, i) => assert.ok(i === 0 || l <= got.levels[i - 1] + 1, `${p}: heading ${i} skips a level`));
+    for (const l of got.legends) assert.match(l, /\(required\)/, "says it is required before you submit");
+    const first = page.locator(".seg input").first();
+    if (!(await first.count())) continue;
+    checked++;
+    await first.check();
+    assert.equal(await page.locator(".seg label").first().evaluate((l) => getComputedStyle(l).forcedColorAdjust), "none");
+  }
+  await page.close();
+  if (!checked) return t.skip("no open games to check the confidence buttons on");
 });

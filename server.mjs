@@ -594,6 +594,9 @@ const BOARD_REASONING = "Quick pick: went with the market favorite.";
 // More game ids than any NBA slate has means the form was not ours.
 const MAX_QUICK_GAMES = 30;
 
+// The bulk pick's confirmation, shown once on the page it returns to.
+let savedNote = null;
+
 /**
  * Save a pick without writing reasoning: from a card's two team buttons,
  * or from the board's checked favorites. The note says what backed the
@@ -660,6 +663,7 @@ async function quickFromBoard(form, res, { slateDate, confidence, fail }) {
   if (ids.length > MAX_QUICK_GAMES || ids.some((id) => !/^\d+$/.test(id))) return fail("Missing or invalid game reference.");
   const games = await getScoreboard(slateDate);
   const saved = [];
+  const teams = [];
   const skipped = [];
   const ready = [];
   for (const id of ids) {
@@ -676,10 +680,19 @@ async function quickFromBoard(form, res, { slateDate, confidence, fail }) {
     // Checked again: another request may have saved while this one waited on ESPN.
     if (listPredictionsForGame(game.id).length) return skipped.push(`${game.shortName}: already picked.`);
     saveQuick(game, favorite, confidence, BOARD_REASONING, snapshots[i], { from: "board", basis: ["market"] });
-    saved.push(`${game.shortName}: picked ${favorite === "home" ? game.home.abbreviation : game.away.abbreviation}, the favorite.`);
+    const team = favorite === "home" ? game.home.abbreviation : game.away.abbreviation;
+    teams.push(team);
+    saved.push(`${game.shortName}: picked ${team}, the favorite.`);
   });
   if (saved.length) await rebuildAfterChange().catch(logRefreshFailure);
-  if (!skipped.length) return redirect(res, `/slate/${slateDate}/#glance`);
+  if (!skipped.length) {
+    savedNote = {
+      path: `/slate/${slateDate}/`,
+      at: Date.now(),
+      text: `${teams.length} ${teams.length === 1 ? "pick" : "picks"} with confidence ${confidence}: ${teams.join(", ")}.`,
+    };
+    return redirect(res, `/slate/${slateDate}/#glance`);
+  }
   res.writeHead(saved.length ? 200 : 400, { "content-type": "text/html; charset=utf-8" });
   res.end(
     messagePage(
@@ -716,7 +729,7 @@ async function handleRetro(form, res) {
 // and reading one can hang the server.
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
-async function serveStatic(reqPath, res) {
+async function serveStatic(reqPath, res, { head = false } = {}) {
   let rel = decodeURIComponent(reqPath);
   if (rel.endsWith("/")) rel += "index.html";
   // Serve only the kinds of files the site is made of.
@@ -755,6 +768,20 @@ async function serveStatic(reqPath, res) {
         ),
     );
   }
+  if (savedNote?.path === reqPath && !head) {
+    const { at, text } = savedNote;
+    savedNote = null;
+    // Focus lands on the board, so the note also describes it: screen
+    // readers hear it with the board's name.
+    if (Date.now() - at < 60_000) {
+      data = Buffer.from(
+        data
+          .toString("utf8")
+          .replace('<section id="glance"', '<section id="glance" aria-describedby="saved-note"')
+          .replace(/(<h2 id="glance-heading">[^<]*<\/h2>)/, `$1\n  <p id="saved-note" class="saved-note"><strong>Saved:</strong> ${esc(text)}</p>`),
+      );
+    }
+  }
   res.writeHead(200, { "content-type": type });
   res.end(data);
 }
@@ -789,7 +816,7 @@ async function handleRequest(req, res) {
       }
       const isPage = url.pathname.endsWith("/") || url.pathname.endsWith(".html");
       if (isPage) await ensureFresh();
-      return await serveStatic(url.pathname, res);
+      return await serveStatic(url.pathname, res, { head: req.method === "HEAD" });
     }
     if (req.method === "POST") {
       if (!fromOwnPages(req)) {

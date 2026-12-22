@@ -4,7 +4,7 @@
         <input type="hidden" name="slateDate" value="{{ slate.ymd }}">
         <h3>Log a prediction</h3>
         <fieldset>
-          <legend>Who wins?</legend>
+          <legend>Who wins? (required)</legend>
           <label>
             <input type="radio" name="pick" value="away" required>
             {{ game.away.displayName }} (away)
@@ -18,7 +18,7 @@
           {% if game.view.confidence %}<p class="hint">Confidence check: {{ game.view.confidence }}</p>{% endif %}
           {# No default: every pick needs a deliberate confidence, or the
              track record cannot tell what your confidence means. #}
-          <label for="confidence-{{ game.id }}">Confidence (1 = coin flip, 5 = lock)</label>
+          <label for="confidence-{{ game.id }}">Confidence (required, 1 = coin flip, 5 = lock)</label>
           <select id="confidence-{{ game.id }}" name="confidence" required>
             <option value="" selected>Choose 1 to 5</option>
             <option value="1">1</option>
