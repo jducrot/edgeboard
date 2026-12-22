@@ -185,6 +185,10 @@ line compares both teams' 3-point shooting with their own season averages
 and says whether a shooting night decided it. A postponed or canceled game shows
 ESPN's status (for example "Postponed") and is never treated as played.
 
+Every chart on the Review and Insights pages has a legend below it, in
+plain English: the question the chart answers, then each symbol, drawn as
+in the chart, with what it means. The wording lives in `lib/legends.mjs`.
+
 **Review** (`/review/`): first, **Your track record**: how often you were
 right compared with the market's favorite and the Line check's stats on
 the same games, then by confidence level, favorite or underdog (with the
@@ -202,7 +206,7 @@ pick 10 (before that, one pick moves the line 10 points or more), against
 the market's favorite and the stats: you as a thick solid line with a
 shaded likely range, the market dashed, the stats dotted, each labelled
 at its end with room to spare. The axis is zoomed to the data, starting
-at the nearest 10% below the lowest point, and the key says where it
+at the nearest 10% below the lowest point, and the legend says where it
 starts. It is drawn twice, wide for larger screens and narrow for phones,
 so the text stays readable, and only one is ever shown. Its summary gives
 each side's record on the same games, how often you picked the market's
@@ -657,6 +661,11 @@ The tests cover:
   plotted where it belongs, end labels never overlapping, the three lines
   solid, dashed, and dotted, marks at 3:1 in both schemes, axe clean, and
   no sideways scrolling at 320px.
+- The chart legends: every mark a chart draws is explained and nothing
+  else is, the ring only when one is drawn, the example uses the top row's
+  own numbers, and the wording avoids statistics jargon. In a real browser,
+  each legend sits below its chart as a named list whose symbols match the
+  chart's colors.
 - The Insights charts. The forest plot puts zero at the usual rate and
   each dot inside its range, draws rings only at 30 games, and wraps long
   labels. The stack chart places each dot in its range against the usual

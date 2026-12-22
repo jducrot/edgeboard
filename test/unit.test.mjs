@@ -1468,3 +1468,63 @@ test("slate view: the minutes tile says how many are listed out, so 0 minutes wi
     small: "needs lineup history",
   });
 });
+
+/* ------------------------------ chart legends ------------------------------ */
+
+test("chart legends: every mark a chart draws is explained, and nothing that is not drawn", async () => {
+  const L = await import("../lib/legends.mjs");
+  const C = await import("../lib/charts.mjs");
+  const root = new URL("../site/", import.meta.url);
+  const pages = (await Promise.all(["insights.njk", "review.njk"].map((f) => fs.readFile(new URL(f, root), "utf8")))).join("\n");
+  const macro = await fs.readFile(new URL("_includes/chart-legend.njk", root), "utf8");
+
+  const signal = (label, diff, current) => ({ label, games: 200, wonPct: 40 + diff, usualPct: 40, diff, diffLow: diff - 6, diffHigh: diff + 6, current });
+  const season = { games: 40, diff: 1 };
+  const few = { games: 5, diff: 1 };
+  const band = (label) => ({ label, games: 60, wonPct: 40, wonLow: 30, wonHigh: 50, usualPct: 38, diffLow: -8 });
+  const tier = (name, p, current) => ({ tier: name, games: 100, predictedPct: p, wonPct: p, wonLow: p - 5, wonHigh: p + 5, fit: "on", current });
+  const series = Array.from({ length: 20 }, (_, i) => ({ you: i % 3 > 0, market: i % 4 > 0, stats: i % 5 > 0, withMarket: true, date: "2026-12-01" }));
+  const levels = [1, 2, 3, 4, 5].map((c) => ({ confidence: c, games: 10, right: 6, pct: 60 }));
+
+  const signals = [signal("Rested", 1.5, few), signal("Better record", 5.2, season)];
+  const forest = L.forestLegend(signals, C.forestChart(signals));
+  const calibration = L.calibrationLegend(C.calibrationChart([tier("Low", 16, { games: 40, predictedPct: 16, wonPct: 20 }), tier("High", 45, few)]));
+  const legends = {
+    "forest-chart": forest,
+    "stack-chart": L.stackLegend(C.stackChart([band("None"), band("9 or more")]), 13),
+    "calibration-chart": calibration,
+    "learning-chart": L.learningLegend(C.learningChart(series, "wide"), C.LEARN_START),
+    "confidence-chart": L.confidenceLegend(C.confidenceChart(levels)),
+  };
+  // Which drawing classes each legend symbol accounts for.
+  const covers = {
+    dot: ["dot"], ring: ["ring"], "range-across": ["range"], "range-up": ["range"],
+    "reference-up": ["reference"], "reference-diagonal": ["reference"], usual: ["usual"], bar: ["bar"],
+    "bar-range": ["range-halo", "range-on-bar"], promise: ["promise"],
+    "line-you": ["line-you"], "line-market": ["line-market"], "line-stats": ["line-stats"], band: ["band"],
+  };
+  const furniture = ["svg", "label", "value", "grid"]; // text and gridlines read for themselves
+  for (const [name, legend] of Object.entries(legends)) {
+    const svg = new RegExp(`<svg class="[^"]*${name}[\\s\\S]*?</svg>`).exec(pages)[0];
+    const drawn = [...new Set([...svg.matchAll(/chart-(dot|ring|range-halo|range-on-bar|range|reference|usual|bar|promise|line-\w+|band|svg|label|value|grid)\b(?!-)/g)].map((m) => m[1]))].filter((c) => !furniture.includes(c));
+    const explained = legend.items.flatMap((i) => covers[i.mark]);
+    assert.deepEqual([...explained].sort(), drawn.sort(), `${name}: marks drawn and marks explained`);
+    for (const i of legend.items) {
+      assert.ok(macro.includes(`mark == "${i.mark}"`), `${name}: a symbol is drawn for ${i.mark}`);
+      assert.match(i.name, /^[A-Z]/, "each mark is named in words");
+      assert.match(i.text, /\.$/);
+    }
+    assert.match(legend.about, /^(Each|This) /, `${name}: says what the chart shows`);
+    assert.doesNotMatch(JSON.stringify(legend), /confidence interval|95%|calibrat|regress|statistical|percentile|undefined|NaN/i, `${name}: plain English`);
+    assert.ok(pages.includes(`chartLegend("${name}"`), `${name}: the page shows its legend`);
+  }
+  // The example is the top row, with its own numbers.
+  assert.deepEqual(forest.notes, ['Example: "Better record" is at +5.2. Underdogs with that stat on their side won 45.2% of their games, against 40.0% usual.']);
+  assert.match(legends["stack-chart"].about, /the card's 13 stats/);
+  assert.match(legends["learning-chart"].notes[0], /starts at pick 10,.* The scale starts at \d+%, not 0/);
+  // No ring drawn, no ring explained.
+  const noRing = signals.map((x) => ({ ...x, current: few }));
+  assert.equal(L.forestLegend(noRing, C.forestChart(noRing)).items.some((i) => i.mark === "ring"), false);
+  assert.equal(L.calibrationLegend(C.calibrationChart([tier("Low", 16, few)])).items.some((i) => i.mark === "ring"), false);
+  assert.equal(L.forestLegend([], null), null, "no chart, no legend");
+});

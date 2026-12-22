@@ -4,7 +4,8 @@
 import { cohesionIndex, cohesionBacktest } from "../../lib/cohesion.mjs";
 import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR, ALERT_STATS } from "../../lib/predictors.mjs";
 import { upsetAnatomy } from "../../lib/anatomy.mjs";
-import { forestChart, forestSummary, stackChart, stackSummary, calibrationChart, calibrationSummary, RING_MIN } from "../../lib/charts.mjs";
+import { forestChart, forestSummary, stackChart, stackSummary, calibrationChart, calibrationSummary } from "../../lib/charts.mjs";
+import { forestLegend, stackLegend, calibrationLegend } from "../../lib/legends.mjs";
 
 function anatomySection() {
   const a = upsetAnatomy();
@@ -208,6 +209,7 @@ function calibrationSection(cal) {
     games: count(cal.games),
     chart: calibrationChart(cal.tiers),
     chartSummary: calibrationSummary(cal.tiers),
+    legend: calibrationLegend(calibrationChart(cal.tiers)),
     tiers,
   };
 }
@@ -318,9 +320,10 @@ function predictorSection(study) {
     lineTest: lineTestSection(study),
     forest: forestChart(study.upsetSignals),
     forestSummary: forestSummary(study.upsetSignals),
+    forestLegend: forestLegend(study.upsetSignals, forestChart(study.upsetSignals)),
     stackChart: stackChart(study.stack),
     stackSummary: stackSummary(study.stack),
-    ringMin: RING_MIN,
+    stackLegend: stackLegend(stackChart(study.stack), study.statCount),
     alert: alertSection(study.alertTest),
     calibration: calibrationSection(study.calibration),
     lineCheckVerdict: lineCheckVerdict(study.lineCheck),

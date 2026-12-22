@@ -333,6 +333,7 @@ test("confidence chart: named by its visible summary, numbers in a table, 3:1 ma
     assert.ok(await caption.isVisible());
     assert.equal(await svg.locator(":scope > g").getAttribute("aria-hidden"), "true", "inner marks stay out of the way");
     assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
+    await checkLegend(page, "svg.confidence-chart", "Confidence chart");
     const rows = page.locator("figure:has(svg.confidence-chart) + details.chart-data table tbody tr");
     assert.equal(await rows.count(), 5, "every level is in the table");
     const colors = await page.evaluate(() => {
@@ -361,6 +362,54 @@ test("confidence chart: named by its visible summary, numbers in a table, 3:1 ma
  * starts with the chart's name), marks hidden from screen readers, not a
  * keyboard stop, followed by a "Show the numbers" table with `rows` rows.
  */
+/**
+ * The legend under a chart: visible, inside the figure, after the drawing;
+ * what the chart shows, then a named list with one hidden symbol and one
+ * worded meaning per mark, in the chart's own colors.
+ */
+async function checkLegend(page, svgSelector, name) {
+  const got = await page.locator(`figure:has(${svgSelector})`).evaluate((fig) => {
+    const legend = fig.querySelector(".chart-legend");
+    if (!legend) return null;
+    const ul = legend.querySelector("ul");
+    const drawings = [...fig.querySelectorAll('svg[role="img"]')];
+    const paint = (el) => { const c = getComputedStyle(el); return [c.fill, c.stroke, c.strokeDasharray].join(); };
+    return {
+      shown: legend.getBoundingClientRect().height > 0,
+      after: drawings.every((d) => d.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING),
+      about: legend.querySelector("p").textContent,
+      role: ul.getAttribute("role"),
+      named: document.getElementById(ul.getAttribute("aria-labelledby"))?.textContent,
+      items: [...ul.children].map((li) => {
+        const svg = li.querySelector("svg.legend-symbol");
+        return {
+          hidden: svg?.getAttribute("aria-hidden"),
+          text: li.textContent.trim(),
+          mismatched: [...(svg?.children ?? [])]
+            .filter((m) => {
+              const real = drawings.map((d) => d.querySelector(`.${m.getAttribute("class")}`)).find(Boolean);
+              return !real || paint(real) !== paint(m);
+            })
+            .map((m) => m.getAttribute("class")),
+          marks: svg?.children.length ?? 0,
+        };
+      }),
+    };
+  });
+  assert.ok(got, `${name}: has a legend`);
+  assert.ok(got.shown && got.after, `${name}: the legend shows below the chart`);
+  assert.match(got.about, /^What this chart shows: \S/);
+  assert.equal(got.role, "list");
+  assert.equal(got.named, "How to read it:");
+  assert.ok(got.items.length >= 3, `${name}: explains each mark`);
+  for (const i of got.items) {
+    assert.equal(i.hidden, "true", `${name}: the symbol is hidden, the words are not`);
+    assert.match(i.text, /^[A-Z][a-z ]+: \S/, `${name}: names the mark in words`);
+    assert.ok(i.marks > 0, `${name}: "${i.text.slice(0, 30)}" draws a symbol`);
+    assert.deepEqual(i.mismatched, [], `${name}: symbols look like the chart's marks`);
+  }
+}
+
 async function checkChart(page, svgSelector, name, rows) {
   const svg = page.locator(svgSelector);
   assert.equal(await svg.count(), 1, `${name}: one chart`);
@@ -371,6 +420,7 @@ async function checkChart(page, svgSelector, name, rows) {
   assert.ok(await caption.isVisible());
   assert.equal(await svg.locator(":scope > g").getAttribute("aria-hidden"), "true");
   assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
+  await checkLegend(page, svgSelector, name);
   // The first "Show the numbers" after the chart (notes may sit between).
   const details = page.locator(`figure:has(${svgSelector}) ~ details.chart-data`).first();
   assert.equal((await details.locator("summary").textContent()).trim(), "Show the numbers");
@@ -476,6 +526,7 @@ test("learning curve: picks graded from real finished games draw a named, readab
       assert.ok(await page.locator("svg.learning-wide").isVisible());
       assert.ok(!(await page.locator("svg.learning-narrow").isVisible()), "only one drawing is shown");
       await checkChart(page, "svg.learning-wide", "Learning curve", seeded);
+      await checkLegend(page, "svg.confidence-chart", "Confidence chart");
       assert.match(await page.locator("#learning-chart-summary").textContent(), new RegExp(`^Learning curve: on the ${seeded} games where you, the market, and the stats all had a pick`));
       assert.match(await page.locator("#t-compare").textContent(), new RegExp(`on the same ${seeded} games$`), "the table counts the same games as the chart");
       await checkTextInside(page, "svg.learning-wide");

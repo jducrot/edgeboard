@@ -4,6 +4,7 @@ permalink: "/insights/"
 title: "Insights"
 navCurrent: insights
 ---
+{% from "chart-legend.njk" import chartLegend %}
 <h1>Insights</h1>
 
 {% if insights.predictors %}
@@ -32,7 +33,6 @@ navCurrent: insights
   {% set fc = p.forest %}
   <figure class="chart">
     <figcaption id="forest-chart-summary">{{ p.forestSummary }}</figcaption>
-    <p class="chart-key"><span class="chart-key-dot" aria-hidden="true"></span> Dot: how many points more (or fewer) often each signal's underdogs won than underdogs usually do at the same spreads, with a line for its likely range (95%). <span class="chart-key-line" aria-hidden="true"></span> Dashed line: the usual rate. A range that crosses it could be chance. <span class="chart-key-ring" aria-hidden="true"></span> Ring: this season alone, where it has {{ p.ringMin }} or more games.</p>
     <svg class="chart-svg forest-chart" role="img" aria-labelledby="forest-chart-summary" viewBox="0 0 {{ fc.width }} {{ fc.height }}" focusable="false">
       <g aria-hidden="true">
         <text class="chart-label" x="{{ fc.zero }}" y="{{ fc.top - 4 }}" text-anchor="middle">Usual rate</text>
@@ -54,6 +54,7 @@ navCurrent: insights
         <text class="chart-label" x="{{ (fc.left + fc.right) / 2 }}" y="{{ fc.titleY }}" text-anchor="middle">Points above or below the usual upset rate</text>
       </g>
     </svg>
+    {{ chartLegend("forest-chart", p.forestLegend) }}
   </figure>
   {% endif %}
   <details class="chart-data">
@@ -91,7 +92,6 @@ navCurrent: insights
   {% set sc = p.stackChart %}
   <figure class="chart">
     <figcaption id="stack-chart-summary">{{ p.stackSummary }}</figcaption>
-    <p class="chart-key"><span class="chart-key-dot" aria-hidden="true"></span> Dot: how often the underdog won, with a line for its likely range (95%). <span class="chart-key-usual" aria-hidden="true"></span> Short bar: how often underdogs usually win at those spreads. Under each: the share won, then the usual share.</p>
     <svg class="chart-svg stack-chart" role="img" aria-labelledby="stack-chart-summary" viewBox="0 0 {{ sc.width }} {{ sc.height }}" focusable="false">
       <g aria-hidden="true">
         {%- for g in sc.grid %}
@@ -113,6 +113,7 @@ navCurrent: insights
         <text class="chart-label" x="{{ (sc.left + sc.right) / 2 }}" y="{{ sc.titleY }}" text-anchor="middle">Stats backing the underdog</text>
       </g>
     </svg>
+    {{ chartLegend("stack-chart", p.stackLegend) }}
   </figure>
   {% endif %}
   <details class="chart-data">
@@ -194,7 +195,6 @@ navCurrent: insights
   {% set cc = cal.chart %}
   <figure class="chart">
     <figcaption id="calibration-chart-summary">{{ cal.chartSummary }}</figcaption>
-    <p class="chart-key"><span class="chart-key-dot" aria-hidden="true"></span> Dot: each word's average predicted chance (across) and how often the underdog actually won (up), with a line for its likely range (95%). <span class="chart-key-line" aria-hidden="true"></span> Dashed diagonal: where prediction and result are equal. Below it, upsets came less often than predicted. <span class="chart-key-ring" aria-hidden="true"></span> Ring: this season alone, where it has {{ p.ringMin }} or more games.</p>
     <svg class="chart-svg calibration-chart" role="img" aria-labelledby="calibration-chart-summary" viewBox="0 0 {{ cc.width }} {{ cc.height }}" focusable="false">
       <g aria-hidden="true">
         {%- for t in cc.ticks %}
@@ -216,6 +216,7 @@ navCurrent: insights
         <text class="chart-label" x="{{ cc.yTitleX }}" y="{{ cc.yTitleY }}" text-anchor="middle" transform="rotate(-90 {{ cc.yTitleX }} {{ cc.yTitleY }})">Underdog won</text>
       </g>
     </svg>
+    {{ chartLegend("calibration-chart", cal.legend) }}
   </figure>
   {% endif %}
   <details class="chart-data">

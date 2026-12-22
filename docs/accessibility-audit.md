@@ -175,6 +175,16 @@ The slate gained the "Tonight at a glance" board, an answer-first pregame card, 
 
 The text spacing check now also skips content clipped to 1px for screen readers, like the board's column headers on phones, instead of reporting it as lost.
 
+## Addendum: chart legends (December 22, 2026)
+
+Each of the five charts now has a legend below it: what the chart shows, then a list pairing each symbol with its meaning. It replaces the one-line keys.
+
+- **1.4.1 Use of Color, 1.3.3 Sensory Characteristics:** each item names its symbol in words ("Ring", "Dashed line"), so the meaning never depends on seeing a shape or color.
+- **1.1.1, 1.3.1:** symbols are hidden from screen readers. The items are a real list, named by "How to read it:".
+- **1.4.11:** symbols use the chart's own classes, so they keep its contrast in light, dark, and forced colors.
+
+Guards: a unit test compares the marks each chart draws with the marks its legend explains. A browser test checks each legend's place, list, names, and colors.
+
 ## Limits of this audit
 
 - **Screen readers.** No screen reader (VoiceOver, NVDA, or JAWS) was run. Names, roles, states, and reading order were verified in the DOM and with axe. A manual pass with VoiceOver on the Mac and NVDA on the PC is recommended, focusing on the Line check flags, the charts' summaries and tables, the pick form, the board's stacked rows on a phone (VoiceOver on iOS especially), and the confidence buttons.

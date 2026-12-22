@@ -4,6 +4,7 @@
 import { getScoreboard } from "../../lib/espn.mjs";
 import { trackRecord } from "../../lib/trackrecord.mjs";
 import { confidenceChart, confidenceSummary, promiseAt, learningChart, learningSummary, learningFacts, LEARN_START } from "../../lib/charts.mjs";
+import { learningLegend, confidenceLegend } from "../../lib/legends.mjs";
 import { predictorStudy } from "../../lib/predictors.mjs";
 
 /** The track record, worded and formatted for the Review page. */
@@ -39,9 +40,10 @@ function trackView(t) {
     confidence: t.byConfidence.map((c) => row(`Confidence ${c.confidence}`, c, `Promises about ${promiseAt(c.confidence)}%`)),
     chart: confidenceChart(t.byConfidence),
     chartSummary: confidenceSummary(t.byConfidence),
+    chartLegend: confidenceLegend(confidenceChart(t.byConfidence)),
     learning: learningChart(t.series) ? { narrow: learningChart(t.series, "narrow"), wide: learningChart(t.series, "wide") } : null,
     learningSummary: learningSummary(t.series),
-    learningStart: LEARN_START,
+    learningLegend: learningLegend(learningChart(t.series, "wide"), LEARN_START),
     learningRows: (() => {
       let right = 0;
       const word = (ok) => (ok ? "Right" : "Wrong");
