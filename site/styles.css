@@ -1490,6 +1490,10 @@ dl.tiles {
   margin: 0 0 0.5rem;
 }
 
+.decide .confidence-check {
+  margin: 0.5rem 0 0.75rem;
+}
+
 .decide .your-pick {
   margin: 0;
 }

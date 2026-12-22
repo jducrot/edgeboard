@@ -80,6 +80,13 @@ Every game that has not started is laid out answer first:
    tonight ("Market and stats", "Upset Alert and stats", "No signal").
    Pressing one saves the pick with a note naming what backed it. Whether
    the market backs your side is checked against the line when you save.
+   Above the five buttons, a **confidence check** gives each team's usual
+   chance at this spread and the level it fits, on the scale Review grades
+   by (50% is a 1, 75% is a 3, 100% is a 5): "At this spread, DET's
+   side wins about 69% of the time, which fits a 3." The chance comes
+   from past games, or from the moneylines without lineup history. After you
+   save, it says whether your confidence matches, or is above or below. On
+   the board, each favorite in The rest shows the level it fits.
 5. **Four disclosures**, in the same order on every card, each previewing
    what is inside: "Why the stats lean MIN" (Upset Potential's reasons
    and the Line check below), "Injuries and lineups", "Full stats", and
@@ -189,6 +196,10 @@ ESPN's status (for example "Postponed") and is never treated as played.
 Every chart on the Review and Insights pages has a legend below it, in
 plain English: the question the chart answers, then each symbol, drawn as
 in the chart, with what it means. The wording lives in `lib/legends.mjs`.
+
+Review's confidence table shows how often teams at the spreads you picked
+usually win, and names the level where your confidence ran furthest ahead
+of that.
 
 **Review** (`/review/`): first, **Your track record**: how often you were
 right compared with the market's favorite and the Line check's stats on
@@ -662,6 +673,10 @@ The tests cover:
   plotted where it belongs, end labels never overlapping, the three lines
   solid, dashed, and dotted, marks at 3:1 in both schemes, axe clean, and
   no sideways scrolling at 320px.
+- The confidence check: the level each chance fits, the same scale Review
+  uses, the moneyline fallback, how a saved pick compares, and on Review
+  the level that ran furthest ahead of the spread, only with 10 or more
+  picks and a gap of 5 points or more.
 - The chart legends: every mark a chart draws is explained and nothing
   else is, the ring only when one is drawn, the example uses the top row's
   own numbers, and the wording avoids statistics jargon. In a real browser,

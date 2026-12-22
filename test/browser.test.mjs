@@ -137,6 +137,12 @@ test("quick picks: confidence by arrow keys with a visible focus ring, then one 
   assert.equal(looks.length, 2);
   assert.equal(looks[0], looks[1], "both team buttons have the same colors and width");
   assert.match(await form.locator(".pick-away").textContent(), /^Pick [A-Z]+ \S/, "each names its team and what backs it");
+  // With a posted line, the confidence check sits above the five buttons.
+  const check = form.locator(".confidence-check");
+  if (/Market: [A-Z]/.test(await page.locator(`#game-${gameId} .win-source`).textContent())) {
+    assert.match(await check.textContent(), /^Confidence check: .*fits? a 1\. Go higher only if/);
+    assert.ok((await check.boundingBox()).y < (await form.locator(".seg").boundingBox()).y, "read before choosing");
+  } else assert.equal(await check.count(), 0, "no check without a line");
   // Without a confidence, the browser refuses to send it.
   await form.locator(".pick-away").click();
   assert.equal(new URL(page.url()).hash, "", "not sent without a confidence");

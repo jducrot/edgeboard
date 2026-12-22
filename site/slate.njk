@@ -78,7 +78,7 @@ eleventyComputed:
         <td role="cell"><span class="lbl" aria-hidden="true">Recent minutes out</span>{{ r.minutes }}</td>
         <td role="cell"><span class="lbl" aria-hidden="true">Your pick</span>
           {%- if r.pick %}<span class="saved">{{ r.pick }}</span>
-          {%- elif r.canQuick %}<label class="check"><input type="checkbox" name="game" value="{{ r.id }}" form="quick-{{ slate.ymd }}" checked>Pick {{ r.favorite }}</label>
+          {%- elif r.canQuick %}<span><label class="check"><input type="checkbox" name="game" value="{{ r.id }}" form="quick-{{ slate.ymd }}" checked>Pick {{ r.favorite }}</label>{% if r.fits %}<span class="why">Fits a {{ r.fits }}</span>{% endif %}</span>
           {%- elif gr.key == "closer" %}<a href="#game-{{ r.id }}">Look closer<span class="visually-hidden"> at {{ r.game }}</span></a>
           {%- elif gr.key == "closed" %}Closed
           {%- elif r.market == "Even" %}Even line
@@ -95,7 +95,7 @@ eleventyComputed:
     <h3 id="batch-heading" class="visually-hidden">Pick the favorites in The rest</h3>
     {{ sure() }}
     <button type="submit" class="primary">Pick the checked favorites</button>
-    <p class="hint">One pick per checked game, each noted as "went with the market favorite". Picked games and games past tip-off are skipped.</p>
+    <p class="hint">One pick per checked game, each noted as "went with the market favorite". Picked games and games past tip-off are skipped. "Fits" is the confidence each favorite's spread supports. One level goes on every checked game, so uncheck any it does not fit.</p>
   </form>
   {% endif %}
 </section>
@@ -134,6 +134,7 @@ eleventyComputed:
         <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
         <p class="your-pick"><strong>Your pick:</strong> {{ game.myPick.teamName }}, confidence {{ game.myPick.confidence }}.</p>
         <p class="muted">{{ game.myPick.reasoning }} {{ game.myPick.savedNote }}.{% if game.canEdit %} You can change it under Change your pick until tip-off.{% endif %}</p>
+        {% if v.confidenceVerdict %}<p class="confidence-check"><strong>Confidence check:</strong> {{ v.confidenceVerdict }}</p>{% endif %}
         {% if game.changes and game.changes.length %}
         <details class="changes">
           <summary>{{ game.changes.length }} {% if game.changes.length == 1 %}change{% else %}changes{% endif %} since your pick</summary>
@@ -154,6 +155,7 @@ eleventyComputed:
         <input type="hidden" name="basis-home" value="{{ v.basis.home }}">
         <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
         <h3 id="call-{{ game.id }}">Your call</h3>
+        {% if v.confidence %}<p class="confidence-check"><strong>Confidence check:</strong> {{ v.confidence }} Go higher only if you know something the line does not.</p>{% endif %}
         {{ sure() }}
         <div class="pair">
           <button type="submit" name="pick" value="away" class="pick-away"><span class="pick-team">Pick {{ v.abbr.away }}</span> <span class="pick-basis">{{ v.basisText.away }}</span></button>

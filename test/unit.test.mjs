@@ -737,7 +737,9 @@ test("track record: you against the market and the stats, by confidence, side, a
   assert.deepEqual([t.favorite.right, t.favorite.games, t.underdog.right, t.underdog.games], [2, 2, 1, 2]);
   assert.equal(t.underdog.usualPct, 36);
   assert.deepEqual([t.home.games, t.away.games], [2, 2]);
-  assert.deepEqual(t.byConfidence.find((c) => c.confidence === 4), { confidence: 4, games: 2, right: 2, pct: 100 });
+  assert.deepEqual(t.byConfidence.find((c) => c.confidence === 4), { confidence: 4, games: 2, right: 2, pct: 100, expectedPct: 64 });
+  assert.equal(t.byConfidence.find((c) => c.confidence === 2).expectedPct, 36, "an underdog pick is judged by the underdog's usual rate");
+  assert.equal(t.byConfidence.find((c) => c.confidence === 5).expectedPct, null);
   assert.deepEqual([t.againstSpread.right, t.againstSpread.games], [2, 4]);
 });
 
@@ -1560,4 +1562,33 @@ test("insights: the 9-stat finding always carries its record on new games", asyn
   assert.match(line({ games: 12, won: 4, usualPct: 46.6 }), /On new games since November 28, 2026, those underdogs won 4 of 12, against 46\.6% usual, too few to tell\.$/);
   assert.doesNotMatch(line({ games: 40, won: 20, usualPct: 45 }), /too few/);
   assert.doesNotMatch(line({ games: 0, won: 0, usualPct: null }), /new games/);
+});
+
+test("confidence check: each team's chance at this spread, the level it fits, and how a saved pick compares", async () => {
+  assert.deepEqual([31, 50, 56, 57, 69, 75, 81, 82, 93, 94, 100].map(V.fitLevel), [1, 1, 1, 2, 3, 3, 3, 4, 4, 5, 5]);
+  const { promiseAt } = await import("../lib/charts.mjs");
+  for (const n of [1, 2, 3, 4, 5]) assert.equal(V.fitLevel(promiseAt(n)), n, "the same scale the Review page grades by");
+  const c = V.confidenceCheck({ abbr: SA, marketHome: -9.5, usualDogPct: 23.4, win: { away: 70, home: 30 } });
+  assert.equal(c.text, "At this spread, MIN's side wins about 77% of the time, which fits a 3. SAC's wins 23%, which fits a 1.");
+  assert.deepEqual(c.away, { pct: 77, level: 3 });
+  assert.equal(V.confidenceCheck({ abbr: SA, marketHome: 5, win: { away: 30, home: 70 } }).text, "By the moneylines, SAC's side wins about 70% of the time, which fits a 3. MIN's wins 30%, which fits a 1.");
+  assert.equal(V.confidenceCheck({ abbr: SA, marketHome: 1.5, usualDogPct: 48 }).text, "At this spread, SAC's side wins about 52% of the time and MIN's 48%. Both fit a 1.");
+  assert.equal(V.confidenceCheck({ abbr: SA, marketHome: null, usualDogPct: 30 }), null);
+  assert.equal(V.confidenceCheck({ abbr: SA, marketHome: 5 }), null);
+  assert.match(V.confidenceVerdict(c, "away", 3), /fits a 3\. Your confidence matches\.$/);
+  assert.match(V.confidenceVerdict(c, "away", 4), /Your 4 is above that\.$/);
+  assert.match(V.confidenceVerdict(c, "home", 4), /SAC's side wins about 23% of the time, which fits a 1\. Your 4 is well above that\.$/);
+  assert.match(V.confidenceVerdict(c, "away", 1), /Your 1 is well below that\.$/);
+  assert.equal(V.confidenceVerdict(null, "away", 3), null);
+});
+
+test("confidence check on Review: names the level that ran furthest ahead of the spread", async () => {
+  const { overconfidence } = await import("../lib/trackrecord.mjs");
+  const l = (confidence, right, games, expectedPct) => ({ confidence, right, games, pct: games ? (100 * right) / games : null, expectedPct });
+  assert.equal(
+    overconfidence([l(3, 22, 42, 58), l(4, 19, 28, 72), l(5, 10, 15, 82)]),
+    "Confidence check: your 5s were right 67% of the time (10 of 15). Teams at those spreads usually win 82%, so that level has run ahead of your results. That is still few enough picks for luck to explain.",
+  );
+  assert.doesNotMatch(overconfidence([l(4, 20, 40, 72)]), /luck/);
+  assert.equal(overconfidence([l(4, 28, 40, 72), l(5, 1, 9, 85), l(1, 0, 0, null)]), null, "small gaps and small samples stay quiet");
 });

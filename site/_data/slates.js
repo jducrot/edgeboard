@@ -36,6 +36,8 @@ import {
   boardGroup,
   trendWord,
   minutesTile,
+  confidenceCheck,
+  confidenceVerdict,
 } from "../../lib/slateview.mjs";
 import { stackNote, sideFlags, withHistory, upsetAlert, rankFlags, COUNTED_TOTAL } from "../../lib/flags.mjs";
 import { watchFlags } from "../../lib/watchlist.mjs";
@@ -575,6 +577,7 @@ function cardView({ g, odds, check, lcView, minutes, study, myRow, awayInj, home
   const svl = statsVsLine(statsHome, marketHome, abbr);
   const signals = underdogSignals({ marketHome, statsHome, alert, minutes, move });
   const basis = pickBasis({ marketHome, statsHome, alertSide });
+  const fit = confidenceCheck({ abbr, marketHome, usualDogPct: study?.usualAt && marketHome ? study.usualAt(Math.abs(marketHome)) : null, win });
   const haveMinutes = Number.isFinite(minutes.away?.missing) && Number.isFinite(minutes.home?.missing);
   const minutesText = haveMinutes ? `${abbr.away} ${Math.round(minutes.away.missing)} · ${abbr.home} ${Math.round(minutes.home.missing)}` : null;
 
@@ -618,6 +621,8 @@ function cardView({ g, odds, check, lcView, minutes, study, myRow, awayInj, home
     market: fav ? `Market: ${marginText(marketHome, abbr)}.` : Number.isFinite(marketHome) ? "Market: even." : "No spread posted yet.",
     tiles,
     bottomLine: bottomLine({ abbr, marketHome, statsHome, win, signals, potentialPct: potential?.pct ?? null }),
+    confidence: fit?.text ?? null,
+    confidenceVerdict: myRow ? confidenceVerdict(fit, myRow.pick, myRow.confidence) : null,
     basis: { away: basis.away.join(","), home: basis.home.join(",") },
     basisText: { away: basisText(basis.away), home: basisText(basis.home) },
     lean: !check ? "Line check" : statsSide ? `Why the stats lean ${abbr[statsSide]}` : "Why the stats see a toss-up",
@@ -633,6 +638,7 @@ function cardView({ g, odds, check, lcView, minutes, study, myRow, awayInj, home
       minutes: minutesText ?? "–",
       favorite: fav ? abbr[fav] : null,
       canQuick: group === "rest" && Boolean(fav) && !myRow,
+      fits: fav && fit ? fit[fav].level : null,
     },
   };
 }
@@ -656,6 +662,7 @@ function slateBoard(cards, games) {
       minutes: v?.minutes ?? "–",
       favorite: v?.favorite ?? null,
       canQuick: v?.canQuick ?? false,
+      fits: v?.fits ?? null,
       pick,
     };
   });

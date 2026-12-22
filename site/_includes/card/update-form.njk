@@ -17,6 +17,7 @@
             </label>
           </fieldset>
           <div class="field">
+            {% if game.view.confidence %}<p class="hint">Confidence check: {{ game.view.confidence }}</p>{% endif %}
             <label for="confidence-edit-{{ game.id }}">Confidence (1 = coin flip, 5 = lock)</label>
             <select id="confidence-edit-{{ game.id }}" name="confidence" required>
               {%- for n in [1, 2, 3, 4, 5] %}

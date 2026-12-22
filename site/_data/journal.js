@@ -2,7 +2,7 @@
 // every prediction with display fields precomputed for the template.
 
 import { getScoreboard } from "../../lib/espn.mjs";
-import { trackRecord } from "../../lib/trackrecord.mjs";
+import { trackRecord, overconfidence } from "../../lib/trackrecord.mjs";
 import { confidenceChart, confidenceSummary, promiseAt, learningChart, learningSummary, learningFacts, LEARN_START } from "../../lib/charts.mjs";
 import { learningLegend, confidenceLegend } from "../../lib/legends.mjs";
 import { predictorStudy } from "../../lib/predictors.mjs";
@@ -37,7 +37,8 @@ function trackView(t) {
             : "You have not gone against the market yet.",
         ]
       : [],
-    confidence: t.byConfidence.map((c) => row(`Confidence ${c.confidence}`, c, `Promises about ${promiseAt(c.confidence)}%`)),
+    confidence: t.byConfidence.map((c) => row(`Confidence ${c.confidence}`, c, `Promises about ${promiseAt(c.confidence)}%${c.expectedPct != null ? `. Teams at those spreads usually win ${Math.round(c.expectedPct)}%` : ""}`)),
+    overconfidence: overconfidence(t.byConfidence),
     chart: confidenceChart(t.byConfidence),
     chartSummary: confidenceSummary(t.byConfidence),
     chartLegend: confidenceLegend(confidenceChart(t.byConfidence)),
