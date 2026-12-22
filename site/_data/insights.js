@@ -254,6 +254,7 @@ function watchSection(watch) {
       lastCovered: covered(s.last.ats),
       currentCovered: covered(s.current.ats),
       lastDogs: dogs(s.last.upset),
+      currentDogs: dogs(s.current.upset),
       status: s.text,
     })),
   };

@@ -1345,7 +1345,7 @@ test("charts: the stack chart and the calibration chart place dots, ranges, and 
   assert.ok(Math.abs((c.dots[1].y - tick(0).y) / (tick(20).y - tick(0).y) - 26 / 20) < 0.01, "26% won sits at 26% on the up axis");
   assert.notEqual(c.dots[0].ring, null);
   assert.equal(c.dots[1].ring, null, "no ring without 30 games");
-  assert.equal(C.calibrationSummary(tiers), "Calibration chart: Low and High sit on the line, within chance; Moderate sits below it: predicted 32%, won 26%.");
+  assert.equal(C.calibrationSummary(tiers), "Calibration chart: Low and High sit on the line, within chance. Moderate sits below it: predicted 32%, won 26%.");
 });
 
 /* ----------------------- the slate's answer-first view ----------------------- */
@@ -1527,4 +1527,37 @@ test("chart legends: every mark a chart draws is explained, and nothing that is 
   assert.equal(L.forestLegend(noRing, C.forestChart(noRing)).items.some((i) => i.mark === "ring"), false);
   assert.equal(L.calibrationLegend(C.calibrationChart([tier("Low", 16, few)])).items.some((i) => i.mark === "ring"), false);
   assert.equal(L.forestLegend([], null), null, "no chart, no legend");
+});
+
+test("insights: every place the page sends you to on a card is a label cards really show", async () => {
+  const { SIGNALS } = await import("../lib/predictors.mjs");
+  const site = new URL("../site/", import.meta.url);
+  const files = ["slate.njk", "_data/slates.js", ...(await fs.readdir(new URL("_includes/card/", site))).map((f) => `_includes/card/${f}`)];
+  const card = (await Promise.all(files.map((f) => fs.readFile(new URL(f, site), "utf8")))).join("\n");
+  for (const s of SIGNALS) {
+    if (s.key === "home") continue; // "The team listed second" is a position, not a label
+    const parts = s.where.replace(/ \(the team projected.*$/, "").replace(/, the last-10 number$/, "").split(": ");
+    for (const label of parts.filter((x) => !/^(Under the win bar|Top of the card)$/.test(x))) {
+      assert.ok(card.includes(label), `${s.label}: "${label}" is on the card`);
+    }
+  }
+  const page = await fs.readFile(new URL("insights.njk", site), "utf8");
+  for (const label of ["Market: ", "Stats vs the line", "Why the stats lean", "Full stats"]) {
+    assert.ok(page.includes(label) && card.includes(label), `"${label}" is on the page and the card`);
+  }
+});
+
+test("insights: the 9-stat finding always carries its record on new games", async () => {
+  const { verdicts } = await import("../lib/predictors.mjs");
+  const t = (label, won, games) => ({ label, won, games, wonPct: (100 * won) / games, usualPct: 45, diff: 1, z: 0 });
+  const result = (fresh) => ({
+    upsetPct: 33, lineGames: 1445, statCount: 13, upsetSignals: [],
+    bySpread: [{ label: "Under 3.5 points", wonPct: 50 }, { label: "10 points or more", wonPct: 15 }],
+    stack: [t("None", 24, 135), t("9 or more", 45, 75)],
+    alertTest: { since: "2026-11-28", new: fresh },
+  });
+  const line = (fresh) => verdicts(result(fresh)).find((v) => v.startsWith("Counting the card's 13 stats"));
+  assert.match(line({ games: 12, won: 4, usualPct: 46.6 }), /On new games since November 28, 2026, those underdogs won 4 of 12, against 46\.6% usual, too few to tell\.$/);
+  assert.doesNotMatch(line({ games: 40, won: 20, usualPct: 45 }), /too few/);
+  assert.doesNotMatch(line({ games: 0, won: 0, usualPct: null }), /new games/);
 });

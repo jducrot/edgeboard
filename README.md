@@ -100,9 +100,10 @@ What the disclosures hold:
   the favorite usually wins. Insights checks that its chances come true.
 - **Line check**, laid out for scanning:
   - An **Upset Alert** at the top only when 9 or more of the card's 13
-    counted stats favor the market's underdog, about 1 game in 20. Those
-    underdogs won 65% of 60 past games, against 45% usual at their
-    spreads. Opening it gives that record, the caution that the 9-stat
+    counted stats favor the market's underdog, about 1 game in 20. As
+    of December 22, 2026, those underdogs had won 60% of 75 games, against
+    45% usual at their spreads, but only 4 of 12 since the rule was added.
+    The Insights page keeps both records current. Opening it gives that record, the caution that the 9-stat
     cutoff was picked after looking at those games, and how the rule has
     done on new games since November 28, 2026. When 7 or 8 stats favor the
     underdog, or the stats pick the underdog, the Line check shows a quiet
