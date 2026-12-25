@@ -1,0 +1,18 @@
+{#- Pieces shared by Insights and Review: number tiles, findings sorted into
+    counted groups, and rows held against the odds. Every number is
+    explained where it sits, so none of them needs a legend. -#}
+{% macro tiles(list) -%}
+<dl class="tiles">
+    {%- for t in list %}
+    <div class="tile"><dt>{{ t.label }}</dt><dd><span class="tile-big">{{ t.big }}</span>{% if t.small %}<span class="tile-small">{{ t.small }}</span>{% endif %}</dd></div>
+    {%- endfor %}
+  </dl>
+{%- endmacro %}
+
+{% macro oddsRows(rows) -%}
+<ul class="said said-odds" role="list">
+    {%- for r in rows %}
+    <li><strong>{{ r.label }}</strong> <span>Right <b>{{ r.right }}</b> of {{ r.games }}. The odds said about <b>{{ r.expected }}</b>.</span> <span class="said-verdict">{{ r.verdict }}</span></li>
+    {%- endfor %}
+  </ul>
+{%- endmacro %}

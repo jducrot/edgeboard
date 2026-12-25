@@ -228,7 +228,17 @@ The three Insights charts and their legends were replaced, because the legends s
 - **1.4.1, 1.4.11:** squares are filled or hollow, so nothing rests on color, at 3:1 or better in both schemes and visible in forced colors.
 - **1.4.10, axe:** clean in light and dark at 320px and 1280px, with every section closed and open, and no sideways page scroll.
 - **Nothing lost:** every table remains under "Show the numbers", now with likely ranges.
-- **Not covered:** the Review page still uses charts with legends.
+- **Not covered here:** Review, which has its own addendum below.
+
+## Addendum: Review without charts (December 25, 2026)
+
+Review took the Insights approach. Its two charts and their legends are gone, and so are the findings about them in the table above.
+
+- **axe:** clean in light and dark at 320px, 1280px, and 1920px, with every section closed and open.
+- **1.4.10, 1.4.12:** no sideways page scroll at 320px, or with WCAG text spacing, with every section open. Tables scroll inside their own named, focusable box.
+- **1.1.1, 1.4.1, 1.4.11:** one square per pick, filled or hollow, hidden from screen readers because the count is the text under it. 3:1 or better in both schemes and visible in forced colors.
+- **1.3.1, 2.4.6:** headings run in order down to each pick (group, then game). Verdicts such as "As expected" are words.
+- **2.4.4:** each short answer links to its card by the card's own heading.
 
 ## Limits of this audit
 

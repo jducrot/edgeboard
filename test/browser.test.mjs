@@ -309,7 +309,7 @@ test("finished games you picked: a check for a correct pick, an X for a wrong on
   // The Review page shows the same marks next to each graded pick.
   await page.goto(server.base + "/review/", { waitUntil: "networkidle" });
   const reviewIcon = (label) =>
-    page.locator(`article:has(h2:text-is("${label}, ${label === "Icon test right" ? etDate(right.ymd) : etDate(wrong.ymd)}"))`).locator("p", { hasText: "Pick:" }).locator(".result-icon").getAttribute("class");
+    page.locator(`article:has(h3:text-is("${label}, ${label === "Icon test right" ? etDate(right.ymd) : etDate(wrong.ymd)}"))`).locator(".pick-line .result-icon").getAttribute("class");
   assert.equal(await reviewIcon("Icon test right"), "result-icon correct");
   assert.equal(await reviewIcon("Icon test wrong"), "result-icon incorrect");
   await page.close();
@@ -329,130 +329,6 @@ function contrast(a, b) {
   };
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
-}
-
-test("confidence chart: named by its visible summary, numbers in a table, 3:1 marks in both schemes", async (t) => {
-  for (const scheme of ["light", "dark"]) {
-    const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
-    await page.goto(server.base + "/review/", { waitUntil: "networkidle" });
-    const svg = page.locator("svg.confidence-chart");
-    if (!(await svg.count())) {
-      await page.close();
-      return t.skip("no graded picks in this copy");
-    }
-    assert.equal(await svg.getAttribute("role"), "img");
-    const caption = page.locator(`#${await svg.getAttribute("aria-labelledby")}`);
-    assert.match(await caption.textContent(), /^Confidence chart: /, "the visible summary names the chart");
-    assert.ok(await caption.isVisible());
-    assert.equal(await svg.locator(":scope > g").getAttribute("aria-hidden"), "true", "inner marks stay out of the way");
-    assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
-    await checkLegend(page, "svg.confidence-chart", "Confidence chart");
-    const rows = page.locator("figure:has(svg.confidence-chart) + details.chart-data table tbody tr");
-    assert.equal(await rows.count(), 5, "every level is in the table");
-    const colors = await page.evaluate(() => {
-      const card = getComputedStyle(document.querySelector("section.track")).backgroundColor;
-      const bar = document.querySelector(".chart-bar");
-      return {
-        card,
-        bar: bar ? getComputedStyle(bar).fill : null,
-        line: getComputedStyle(document.querySelector(".chart-promise")).stroke,
-      };
-    });
-    if (colors.bar) assert.ok(contrast(colors.bar, colors.card) >= 3, `${scheme}: bars ${contrast(colors.bar, colors.card).toFixed(2)}:1`);
-    assert.ok(contrast(colors.line, colors.card) >= 3, `${scheme}: line ${contrast(colors.line, colors.card).toFixed(2)}:1`);
-    await page.close();
-  }
-  // Windows High Contrast: the marks switch to system colors and stay visible.
-  const forced = await browser.newPage({ forcedColors: "active" });
-  await forced.goto(server.base + "/review/", { waitUntil: "networkidle" });
-  const fill = await forced.locator(".chart-bar").first().evaluate((el) => getComputedStyle(el).fill).catch(() => null);
-  if (fill) assert.notEqual(fill, "none");
-  await forced.close();
-});
-
-/**
- * One chart's accessibility: an image named by its visible summary (which
- * starts with the chart's name), marks hidden from screen readers, not a
- * keyboard stop, followed by a "Show the numbers" table with `rows` rows.
- */
-/**
- * The legend under a chart: visible, inside the figure, after the drawing;
- * what the chart shows, then a named list with one hidden symbol and one
- * worded meaning per mark, in the chart's own colors.
- */
-async function checkLegend(page, svgSelector, name) {
-  const got = await page.locator(`figure:has(${svgSelector})`).evaluate((fig) => {
-    const legend = fig.querySelector(".chart-legend");
-    if (!legend) return null;
-    const ul = legend.querySelector("ul");
-    const drawings = [...fig.querySelectorAll('svg[role="img"]')];
-    const paint = (el) => { const c = getComputedStyle(el); return [c.fill, c.stroke, c.strokeDasharray].join(); };
-    return {
-      shown: legend.getBoundingClientRect().height > 0,
-      after: drawings.every((d) => d.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING),
-      about: legend.querySelector("p").textContent,
-      role: ul.getAttribute("role"),
-      named: document.getElementById(ul.getAttribute("aria-labelledby"))?.textContent,
-      items: [...ul.children].map((li) => {
-        const svg = li.querySelector("svg.legend-symbol");
-        return {
-          hidden: svg?.getAttribute("aria-hidden"),
-          text: li.textContent.trim(),
-          mismatched: [...(svg?.children ?? [])]
-            .filter((m) => {
-              const real = drawings.map((d) => d.querySelector(`.${m.getAttribute("class")}`)).find(Boolean);
-              return !real || paint(real) !== paint(m);
-            })
-            .map((m) => m.getAttribute("class")),
-          marks: svg?.children.length ?? 0,
-        };
-      }),
-    };
-  });
-  assert.ok(got, `${name}: has a legend`);
-  assert.ok(got.shown && got.after, `${name}: the legend shows below the chart`);
-  assert.match(got.about, /^What this chart shows: \S/);
-  assert.equal(got.role, "list");
-  assert.equal(got.named, "How to read it:");
-  assert.ok(got.items.length >= 3, `${name}: explains each mark`);
-  for (const i of got.items) {
-    assert.equal(i.hidden, "true", `${name}: the symbol is hidden, the words are not`);
-    assert.match(i.text, /^[A-Z][a-z ]+: \S/, `${name}: names the mark in words`);
-    assert.ok(i.marks > 0, `${name}: "${i.text.slice(0, 30)}" draws a symbol`);
-    assert.deepEqual(i.mismatched, [], `${name}: symbols look like the chart's marks`);
-  }
-}
-
-async function checkChart(page, svgSelector, name, rows) {
-  const svg = page.locator(svgSelector);
-  assert.equal(await svg.count(), 1, `${name}: one chart`);
-  assert.equal(await svg.getAttribute("role"), "img");
-  const caption = page.locator(`#${await svg.getAttribute("aria-labelledby")}`);
-  assert.equal(await caption.evaluate((el) => el.tagName), "FIGCAPTION");
-  assert.ok((await caption.textContent()).startsWith(`${name}: `), `${name}: the visible summary names the chart`);
-  assert.ok(await caption.isVisible());
-  assert.equal(await svg.locator(":scope > g").getAttribute("aria-hidden"), "true");
-  assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
-  await checkLegend(page, svgSelector, name);
-  // The first "Show the numbers" after the chart (notes may sit between).
-  const details = page.locator(`figure:has(${svgSelector}) ~ details.chart-data, figure:has(${svgSelector}) ~ .disclosures > details.chart-data`).first();
-  assert.equal((await details.locator("summary").textContent()).trim(), "Show the numbers");
-  assert.equal(await details.locator("table tbody tr").count(), rows, `${name}: every row is in the table`);
-}
-
-/**
- * Every piece of text in a chart sits fully inside its drawing, so nothing
- * is clipped at the edges (the learning curve's end labels once were).
- */
-async function checkTextInside(page, svgSelector) {
-  const outside = await page.locator(svgSelector).evaluate((svg) => {
-    const [, , w, h] = svg.getAttribute("viewBox").split(" ").map(Number);
-    return [...svg.querySelectorAll("text")]
-      .map((t) => ({ text: t.textContent, b: t.getBBox() }))
-      .filter(({ b }) => b.x < -0.5 || b.y < -0.5 || b.x + b.width > w + 0.5 || b.y + b.height > h + 0.5)
-      .map(({ text, b }) => `"${text}" at ${b.x.toFixed(0)},${b.y.toFixed(0)} size ${b.width.toFixed(0)}x${b.height.toFixed(0)} in ${w}x${h}`);
-  });
-  assert.deepEqual(outside, [], `${svgSelector}: text outside the drawing`);
 }
 
 /** Each listed mark's color against the card it sits on, at 3:1 or better. */
@@ -513,7 +389,7 @@ test("insights: the findings need no legend, and the squares match their number"
   await forced.close();
 });
 
-test("learning curve: picks graded from real finished games draw a named, readable curve", async () => {
+test("review: picks graded from real finished games fill every card, with nothing to decode", async () => {
   // A copy of its own: picks on finished games from March 10, 2026, which
   // EdgeBoard grades from ESPN when it starts. Works with or without history.
   const own = await makeSandbox({ withHistory: false });
@@ -547,27 +423,32 @@ test("learning curve: picks graded from real finished games draw a named, readab
     for (const scheme of ["light", "dark"]) {
       const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
       await page.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
-      // The wide drawing on a desktop, the narrow one hidden.
-      assert.ok(await page.locator("svg.learning-wide").isVisible());
-      assert.ok(!(await page.locator("svg.learning-narrow").isVisible()), "only one drawing is shown");
-      await checkChart(page, "svg.learning-wide", "Learning curve", seeded);
-      await checkLegend(page, "svg.confidence-chart", "Confidence chart");
-      assert.match(await page.locator("#learning-chart-summary").textContent(), new RegExp(`^Learning curve: on the ${seeded} games where you, the market, and the stats all had a pick`));
-      assert.match(await page.locator("#t-compare").textContent(), new RegExp(`on the same ${seeded} games$`), "the table counts the same games as the chart");
-      await checkTextInside(page, "svg.learning-wide");
-      const labels = await page.locator("svg.learning-wide text.chart-value").allTextContents();
-      assert.deepEqual(labels.map((l) => l.split(" ")[0]).sort(), ["Market", "Stats", "You"], "each line is labelled in words");
-      await checkMarks(page, "section.track", [
-        [".chart-line-you", "stroke"],
-        [".chart-line-market", "stroke"],
-        [".chart-line-stats", "stroke"],
-        [".confidence-chart .chart-range-on-bar", "stroke"],
-      ], scheme);
-      // The three lines differ in shape, not only color.
-      const dashes = await page.evaluate(() => [".chart-line-you", ".chart-line-market", ".chart-line-stats"].map((c) => getComputedStyle(document.querySelector(c)).strokeDasharray));
-      assert.equal(new Set(dashes).size, 3, `solid, dashed, and dotted (${dashes.join(" | ")})`);
+      // Short answers link to every card on the page, and no legend is needed.
+      const links = await page.locator(".answers a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+      const cards = await page.locator("section.insight").evaluateAll((xs) => xs.map((x) => `#${x.id}`));
+      assert.ok(cards.includes("#misses") && cards.includes("#habits") && cards.includes("#confidence"), cards.join(" "));
+      assert.deepEqual([...links].sort(), [...cards].sort());
+      assert.equal(await page.locator('.chart-legend, svg[role="img"]').count(), 0, "no chart that needs a legend or a name");
+      const answers = await page.locator("section.insight .answer").allTextContents();
+      assert.ok(answers.length === cards.length && answers.every((a) => /\.$/.test(a.trim())), "each card leads with a full sentence");
+      // The record reads as text, and the groups add up to the picks.
+      assert.match(await page.locator(".scoreboard .score").innerText(), /You\s+\d+%\s+Market\s+\d+%/);
+      const [misses, wins] = await page.locator("#misses .hundreds p").evaluateAll((ps) => ps.map((p) => p.textContent.match(/(\d+) of (\d+)/).slice(1).map(Number)));
+      assert.equal(misses[1] + wins[1], seeded, "every pick has a square");
+      assert.equal(await page.locator("#misses .hundred rect").count(), seeded);
+      assert.equal(await page.locator("#misses .square-won").count(), misses[0] + wins[0], "the filled squares match the words");
+      const grouped = await page.locator("#misses .verdict-count").allTextContents();
+      assert.equal(grouped.reduce((n, x) => n + Number(x), 0), misses[1], "every miss is in one group");
+      assert.ok(await page.locator("#misses .hundred").evaluateAll((all) => all.every((x) => x.getAttribute("aria-hidden") === "true")));
+      await checkMarks(page, "#misses", [[".square-won", "fill"], [".square-lost", "stroke"]], scheme);
+      assert.equal(await page.locator("#t-misses").evaluate((c) => c.closest("table").querySelectorAll("tbody tr").length), misses[1]);
+      // The picks are grouped, closed, and all there.
+      const groups = await page.locator(".pick-group").evaluateAll((ds) => ds.map((d) => [d.querySelector("summary").textContent, d.open, d.querySelectorAll(".pick-card").length]));
+      assert.deepEqual(groups, [[`Misses (${misses[1]})`, false, misses[1]], [`Right picks (${wins[1]})`, false, wins[1]]]);
+      const words = await page.locator("main").evaluate((m) => m.innerText.split(/\s+/).length);
+      assert.ok(words < 1050, `the page stays short with its details closed (${words} words)`);
       await page.close();
-      // The whole Review page with the curve on it, details open, through axe.
+      // The whole page, details open, through axe.
       const context = await browser.newContext({ bypassCSP: true, colorScheme: scheme, viewport: { width: 1280, height: 900 } });
       const axePage = await context.newPage();
       await axePage.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
@@ -575,39 +456,24 @@ test("learning curve: picks graded from real finished games draw a named, readab
       await axePage.addScriptTag({ path: AXE });
       const result = await axePage.evaluate((tags) => axe.run(document, { runOnly: { type: "tag", values: tags } }), WCAG_TAGS);
       await context.close();
-      assert.deepEqual(result.violations.map((v) => `${v.id}: ${v.help}`), [], `${scheme}: no WCAG 2.2 A or AA violations with the curve on the page`);
-      // And no sideways scrolling at 320px.
-      const narrow = await browser.newPage({ colorScheme: scheme, viewport: { width: 320, height: 640 } });
-      await narrow.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
-      assert.ok((await narrow.evaluate(() => document.documentElement.scrollWidth)) <= 320, `${scheme}: no sideways scroll at 320px`);
-      assert.ok(await narrow.locator("svg.learning-narrow").isVisible(), "the narrow drawing on a phone");
-      assert.ok(!(await narrow.locator("svg.learning-wide").isVisible()));
-      await checkTextInside(narrow, "svg.learning-narrow");
-      // WCAG text spacing (1.4.12): no chart label is lost, at either width.
-      for (const width of [320, 1280]) {
-        const spaced = await browser.newContext({ bypassCSP: true, colorScheme: scheme, viewport: { width, height: 900 } });
-        const sp = await spaced.newPage();
-        await sp.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
-        await sp.addStyleTag({ content: "*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}" });
-        const lost = await sp.evaluate(() => {
-          const out = [];
-          if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push("page scrolls sideways");
-          for (const svg of document.querySelectorAll("svg.learning-chart, svg.confidence-chart")) {
-            const box = svg.getBoundingClientRect();
-            if (!box.width) continue;
-            const clips = getComputedStyle(svg).overflow !== "visible";
-            for (const t of svg.querySelectorAll("text")) {
-              const b = t.getBoundingClientRect();
-              if ((clips && (b.left < box.left || b.right > box.right)) || b.left < 0 || b.right > document.documentElement.clientWidth) out.push(`"${t.textContent}" lost`);
-            }
-          }
-          return out;
-        });
-        await spaced.close();
-        assert.deepEqual(lost, [], `${scheme} at ${width}px with WCAG text spacing`);
+      assert.deepEqual(result.violations.map((v) => `${v.id}: ${v.help}`), [], `${scheme}: no WCAG 2.2 A or AA violations`);
+      // No sideways scrolling with everything open, at 320px and with WCAG text spacing.
+      for (const [width, spacing] of [[320, false], [320, true], [1280, true]]) {
+        const ctx = await browser.newContext({ bypassCSP: true, colorScheme: scheme, viewport: { width, height: 900 } });
+        const p = await ctx.newPage();
+        await p.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
+        await p.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+        if (spacing) await p.addStyleTag({ content: "*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}" });
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${scheme} at ${width}px${spacing ? " with text spacing" : ""}: no sideways scroll`);
+        await ctx.close();
       }
-      await narrow.close();
     }
+    // Forced colors: filled or hollow tells the squares apart without color.
+    const forced = await browser.newPage({ forcedColors: "active" });
+    await forced.goto(ownServer.base + "/review/", { waitUntil: "networkidle" });
+    assert.equal(await forced.locator("#misses .square-lost").first().evaluate((el) => getComputedStyle(el).fill), "none");
+    assert.notEqual(await forced.locator("#misses .square-won").first().evaluate((el) => getComputedStyle(el).fill), "none");
+    await forced.close();
   } finally {
     await ownServer.stop();
     await own.cleanup();

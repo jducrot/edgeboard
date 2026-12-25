@@ -4,22 +4,10 @@ permalink: "/review/"
 title: "Prediction review"
 navCurrent: review
 ---
-{% from "chart-legend.njk" import chartLegend %}
 {% from "icons.njk" import resultIcon %}
-<h1>Prediction review</h1>
-
-<p>{{ journal.summary }}</p>
-{% if journal.predictions.length > 0 %}
-<p><a href="/export.csv">Download all your picks as a spreadsheet (CSV)</a></p>
-{% endif %}
-
-{% if journal.track %}
-{% set t = journal.track %}
-<section aria-labelledby="track-heading" class="card insight track">
-  <h2 id="track-heading">Your track record</h2>
-  <p>Your {{ t.graded }} graded {% if t.graded == 1 %}pick{% else %}picks{% endif %}, compared with the market and the stats on the same games.{% if t.early %} Early days: with fewer than 30 graded picks, these numbers can swing a lot.{% endif %}</p>
-  {% macro trackTable(id, caption, first, rows) %}
-  <div class="table-scroll" role="region" aria-labelledby="{{ id }}" tabindex="0">
+{% from "findings.njk" import tiles, oddsRows %}
+{% macro trackTable(id, caption, first, rows) %}
+<div class="table-scroll" role="region" aria-labelledby="{{ id }}" tabindex="0">
   <table>
     <caption id="{{ id }}">{{ caption }}</caption>
     <thead>
@@ -41,53 +29,233 @@ navCurrent: review
       {%- endfor %}
     </tbody>
   </table>
+</div>
+{% endmacro %}
+<h1>Prediction review</h1>
+
+<p>{{ journal.summary }}</p>
+{% if journal.predictions.length > 0 %}
+<p><a href="/export.csv">Download all your picks as a spreadsheet (CSV)</a></p>
+{% endif %}
+
+{% if journal.track %}
+{% set t = journal.track %}
+{% set m = t.misses %}
+<div class="insight-top">
+{# The same scoreboard as a game card: you against the market. The court
+   lines are decoration. Every number is text. #}
+<section aria-labelledby="track-heading" class="card card-pre">
+  <div class="scoreboard">
+    <svg class="court" viewBox="0 0 176 83" aria-hidden="true" focusable="false"><path d="M88 0V83"/><circle cx="88" cy="83" r="28"/><circle cx="88" cy="83" r="68"/></svg>
+    <h2 id="track-heading">How often you are right</h2>
+    <p class="when">{{ t.top.games }} graded {{ "pick" if t.top.games == 1 else "picks" }}{% if t.top.market %} with a favorite{% endif %}</p>
+    <p class="score"><span class="score-side"><b>You</b> <span class="score-pct">{{ t.top.you }}</span></span>{% if t.top.market %} <span class="score-side score-home"><b>Market</b> <span class="score-pct">{{ t.top.market }}</span></span>{% endif %}</p>
   </div>
-  {% endmacro %}
-  {{ trackTable("t-compare", "You against the market and the stats, on the same " + t.compareGames + " games", "Who picked", t.compare) }}
-  {{ trackTable("t-sides", "Where your picks go right or wrong", "When", t.sides) }}
-  {% if t.howPicked %}
-  {{ trackTable("t-quick", "Quick picks and picks you wrote out", "How you picked", t.howPicked) }}
-  <p class="muted">Quick picks are saved from a card's team buttons or the slate's "Pick the checked favorites". A quick pick backed by both the market and the stats counts in both rows.</p>
-  {% endif %}
-  {% if t.learning %}
-  <figure class="chart chart-wide">
-    <figcaption id="learning-chart-summary">{{ t.learningSummary }}</figcaption>
-    {#- Two drawings of one chart: the wide one on larger screens, the narrow
-        one on phones, so the text stays readable. Only one is ever shown, so
-        screen readers meet exactly one. #}
-    {%- for lc in [t.learning.narrow, t.learning.wide] %}
-    <svg class="chart-svg learning-chart learning-{{ lc.size }}" role="img" aria-labelledby="learning-chart-summary" viewBox="0 0 {{ lc.width }} {{ lc.height }}" focusable="false">
-      <g aria-hidden="true">
-        {%- for g in lc.grid %}
-        <line class="chart-grid" x1="{{ lc.left }}" x2="{{ lc.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
-        <text class="chart-label" x="{{ lc.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>
-        {%- endfor %}
-        <polygon class="chart-band" points="{{ lc.band }}"/>
-        <polyline class="chart-line-market" points="{{ lc.lines.market.points }}"/>
-        <polyline class="chart-line-stats" points="{{ lc.lines.stats.points }}"/>
-        <polyline class="chart-line-you" points="{{ lc.lines.you.points }}"/>
-        {%- for l in lc.labels %}
-        <text class="chart-value" x="{{ l.x }}" y="{{ l.y }}">{{ l.text }}</text>
-        {%- endfor %}
-        {%- for tk in lc.ticks %}
-        <text class="chart-label" x="{{ tk.x }}" y="{{ lc.tickY }}" text-anchor="middle">{{ tk.label }}</text>
-        {%- endfor %}
-        <text class="chart-label" x="{{ (lc.left + lc.right) / 2 }}" y="{{ lc.titleY }}" text-anchor="middle">Picks, oldest to newest</text>
-      </g>
-    </svg>
+  <div class="card-body">
+  {{ tiles(t.top.tiles) }}
+  <p class="bottom-line">{{ t.top.answer }}</p>
+  {% if t.top.note %}<p>{{ t.top.note }}</p>{% endif %}
+  {% if t.early %}<p class="muted">Early days: with fewer than 30 graded picks, these numbers can swing a lot.</p>{% endif %}
+  </div>
+</section>
+
+<section aria-labelledby="answers-heading" class="board answers">
+  <h2 id="answers-heading">Short answers</h2>
+  <ul role="list">
+    {% if m %}
+    <li><a href="#misses">Were your misses bad reads or bad breaks?</a><span>{{ m.answer }}</span>{% if m.note %}<span>{{ m.note }}</span>{% endif %}</li>
+    {% endif %}
+    {% if t.habits %}
+    <li><a href="#habits">Which kinds of picks work for you?</a><span>{{ t.habits.answer }}</span></li>
+    {% endif %}
+    {% if t.stats %}
+    <li><a href="#stats">Is any stat tripping you up?</a><span>{{ t.stats.answer }}</span></li>
+    {% endif %}
+    {% if t.sure %}
+    <li><a href="#confidence">Does your confidence mean something?</a><span>{{ t.sure.answer }}</span></li>
+    {% endif %}
+    {% if t.trend %}
+    <li><a href="#trend">Are you getting better?</a><span>{{ t.trend.answer }}</span></li>
+    {% endif %}
+  </ul>
+</section>
+</div>
+
+<div class="insight-cols">
+<div class="insight-col">
+{% if m %}
+<section aria-labelledby="misses-heading" class="card insight" id="misses">
+  <h2 id="misses-heading">Were your misses bad reads or bad breaks?</h2>
+  <p class="answer">{{ m.answer }}</p>
+  {% if m.note %}<p class="note">{{ m.note }}</p>{% endif %}
+  <h3>Each square is one pick</h3>
+  <div class="hundreds">
+    {%- for s in m.sides %}
+    <div>
+      <svg class="hundred" viewBox="0 0 110 {{ s.height }}" aria-hidden="true" focusable="false">
+        {%- for q in s.squares %}<rect class="{{ "square-won" if q.won else "square-lost" }}" x="{{ q.x }}" y="{{ q.y }}" width="8.5" height="8.5" rx="1.5"/>{% endfor -%}
+      </svg>
+      <p><span class="hundred-count">{{ s.count }}</span> of {{ s.of }} {{ s.text }}</p>
+    </div>
     {%- endfor %}
-    {{ chartLegend("learning-chart", t.learningLegend) }}
-  </figure>
-  {% if t.learningNotes.length %}
-  <ul class="fact-list">
-    {%- for n in t.learningNotes %}
-    <li>{{ n }}</li>
+  </div>
+  <h3>What turned them</h3>
+  <ul class="said said-pairs" role="list">
+    {%- for w in m.swings %}
+    <li><strong>{{ w.label }}</strong> <span>Cost you <b>{{ w.against }}</b>, helped you <b>{{ w.toward }}</b>. {{ w.text }}</span></li>
     {%- endfor %}
   </ul>
-  {% endif %}
-  <details class="chart-data">
-    <summary>Show the numbers</summary>
-    <div class="table-scroll" role="region" aria-labelledby="t-learning" tabindex="0">
+  <p class="note muted">A game can have more than one.</p>
+  <h3>How good the read was before tip-off</h3>
+  {%- for g in m.groups %}
+  <div class="verdict">
+    <h4><span class="verdict-count">{{ g.count }}</span> {{ g.title }}</h4>
+    <p>{{ g.note if g.count else "None." }}</p>
+    {% if g.show.length %}
+    <ul role="list">
+      {%- for x in g.show %}
+      <li><strong>{{ x.label }}</strong> {{ x.story }}</li>
+      {%- endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {%- endfor %}
+  <div class="disclosures">
+    <details class="more chart-data">
+      <summary>Every miss, and what happened</summary>
+      <div class="table-scroll" role="region" aria-labelledby="t-misses" tabindex="0">
+      <table>
+        <caption id="t-misses">Your misses, newest first</caption>
+        <thead>
+          <tr>
+            <th scope="col">Game</th>
+            <th scope="col">Your pick</th>
+            <th scope="col">Chance before tip-off</th>
+            <th scope="col">What happened</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for r in m.rows %}
+          <tr>
+            <th scope="row">{{ r.label }}<br><span class="muted">{{ r.date }}</span></th>
+            <td>{{ r.pick }}</td>
+            <td>{{ r.chance }}</td>
+            <td>{{ r.story }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+      </div>
+    </details>
+    <details class="more">
+      <summary>How this is decided</summary>
+      <ul class="fact-list">
+        <li><strong>Big comeback:</strong> at some point during the game, the team that won had a 20% live win chance or less.</li>
+        <li><strong>3-point shooting:</strong> each team's made 3s are compared with what its own season average would have given on the same number of tries. It counts only when that difference is worth more points than the final margin.</li>
+        <li><strong>Close finish:</strong> decided by 5 points or fewer.</li>
+        <li><strong>Went with the odds:</strong> you picked the team favored by the spread when you made the pick.</li>
+        <li><strong>What this cannot show:</strong> that a swing was pure luck. A team can earn a comeback. It only shows that nothing on the card before tip-off pointed to it.</li>
+      </ul>
+    </details>
+  </div>
+</section>
+{% endif %}
+{% if t.habits %}
+<section aria-labelledby="habits-heading" class="card insight" id="habits">
+  <h2 id="habits-heading">Which kinds of picks work for you?</h2>
+  <p class="answer">{{ t.habits.answer }}</p>
+  {{ oddsRows(t.habits.rows) }}
+  <div class="disclosures">
+    <details class="more chart-data">
+      <summary>Show the numbers</summary>
+      {{ trackTable("t-compare", "You against the market and the stats, on the same " + t.compareGames + " games", "Who picked", t.compare) }}
+      {{ trackTable("t-sides", "Where your picks go right or wrong, on every graded pick", "When", t.sides) }}
+      {% if t.howPicked %}
+      {{ trackTable("t-quick", "Quick picks and picks you wrote out", "How you picked", t.howPicked) }}
+      <p class="muted">Quick picks are saved from a card's team buttons or the slate's "Pick the checked favorites". A quick pick backed by both the market and the stats counts in both rows.</p>
+      {% endif %}
+    </details>
+  </div>
+</section>
+{% endif %}
+</div>
+<div class="insight-col">
+{% if t.stats %}
+<section aria-labelledby="stats-heading" class="card insight" id="stats">
+  <h2 id="stats-heading">Is any stat tripping you up?</h2>
+  <p class="answer">{{ t.stats.answer }}</p>
+  <p class="note">{{ t.stats.note }}</p>
+  {%- for g in t.stats.groups %}
+  <div class="verdict">
+    <h3><span class="verdict-count">{{ g.count }}</span> {{ g.title }}</h3>
+    {% if g.rows.length %}
+    <ul role="list">
+      {%- for r in g.rows %}
+      <li>{{ r.label }}{% if r.more %} <span class="said-verdict">{{ r.more }}</span>{% endif %}</li>
+      {%- endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">None.</p>
+    {% endif %}
+  </div>
+  {%- endfor %}
+  <div class="disclosures">
+    <details class="more chart-data">
+      <summary>Show the numbers</summary>
+      <div class="table-scroll" role="region" aria-labelledby="t-stats" tabindex="0">
+      <table>
+        <caption id="t-stats">Your right picks by stat, on {{ t.stats.games }} graded picks with odds and lineup history</caption>
+        <thead>
+          <tr>
+            <th scope="col">Stat</th>
+            <th scope="col">When it backed your team</th>
+            <th scope="col">When it was against you</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for r in t.stats.rows %}
+          <tr>
+            <th scope="row">{{ r.label }}</th>
+            <td>{{ r.backed }}</td>
+            <td>{{ r.against }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+      </div>
+    </details>
+    <details class="more">
+      <summary>How this is checked</summary>
+      <p>The odds say how many of your picks should be right. If a stat fooled you, your picks would fall clearly short of that number when it backed your team, or when you went against it. Each side needs at least 10 picks to be judged. "Fewer regular starters missing" uses who actually started, which you may not have known when you picked.</p>
+    </details>
+  </div>
+</section>
+{% endif %}
+{% if t.sure %}
+<section aria-labelledby="confidence-heading" class="card insight" id="confidence">
+  <h2 id="confidence-heading">Does your confidence mean something?</h2>
+  <p class="answer">{{ t.sure.answer }}</p>
+  {% if t.sure.note %}<p class="note">{{ t.sure.note }}</p>{% endif %}
+  {{ oddsRows(t.sure.rows) }}
+  <div class="disclosures">
+    <details class="more chart-data">
+      <summary>Show the numbers</summary>
+      {{ trackTable("t-confidence", "How often you were right at each confidence level, on every graded pick", "Confidence", t.confidence) }}
+      {% if t.overconfidence %}<p>{{ t.overconfidence }}</p>{% endif %}
+    </details>
+  </div>
+</section>
+{% endif %}
+{% if t.trend %}
+<section aria-labelledby="trend-heading" class="card insight" id="trend">
+  <h2 id="trend-heading">Are you getting better?</h2>
+  <p class="answer">{{ t.trend.answer }}</p>
+  {{ oddsRows(t.trend.rows) }}
+  {% if t.learningRows.length %}
+  <div class="disclosures">
+    <details class="more chart-data">
+      <summary>Every pick, in order</summary>
+      <div class="table-scroll" role="region" aria-labelledby="t-learning" tabindex="0">
     <table>
       <caption id="t-learning">Each pick, oldest first, on games where you, the market, and the stats all had a pick</caption>
       <thead>
@@ -116,57 +284,34 @@ navCurrent: review
       </tbody>
     </table>
     </div>
-  </details>
+    </details>
+  </div>
   {% endif %}
-  {% set c = t.chart %}
-  <figure class="chart">
-    <figcaption id="confidence-chart-summary">{{ t.chartSummary }}</figcaption>
-    <svg class="confidence-chart" role="img" aria-labelledby="confidence-chart-summary" viewBox="0 0 {{ c.width }} {{ c.height }}" focusable="false">
-      <g aria-hidden="true">
-        {%- for g in c.grid %}
-        <line class="chart-grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
-        <text class="chart-label" x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>
-        {%- endfor %}
-        {%- for b in c.bars %}
-        {% if b.has %}<rect class="chart-bar" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>
-        {%- for cls in ["chart-range-halo", "chart-range-on-bar"] %}
-        <line class="{{ cls }}" x1="{{ b.labelX }}" x2="{{ b.labelX }}" y1="{{ b.rangeTop }}" y2="{{ b.rangeBottom }}"/>
-        <line class="{{ cls }}" x1="{{ b.capLeft }}" x2="{{ b.capRight }}" y1="{{ b.rangeTop }}" y2="{{ b.rangeTop }}"/>
-        <line class="{{ cls }}" x1="{{ b.capLeft }}" x2="{{ b.capRight }}" y1="{{ b.rangeBottom }}" y2="{{ b.rangeBottom }}"/>
-        {%- endfor %}{% endif %}
-        <text class="chart-label" x="{{ b.labelX }}" y="{{ c.xLabelY }}" text-anchor="middle">{{ b.confidence }}</text>
-        <text class="chart-value" x="{{ b.labelX }}" y="{{ c.valueY }}" text-anchor="middle">{{ b.value }}</text>
-        <text class="chart-label" x="{{ b.labelX }}" y="{{ c.countY }}" text-anchor="middle">{{ b.count }}</text>
-        {%- endfor %}
-        <polyline class="chart-promise" points="{{ c.promise }}"/>
-        <text class="chart-label" x="{{ (c.left + c.right) / 2 }}" y="{{ c.titleY }}" text-anchor="middle">Confidence level</text>
-      </g>
-    </svg>
-    {{ chartLegend("confidence-chart", t.chartLegend) }}
-  </figure>
-  <details class="chart-data">
-    <summary>Show the numbers</summary>
-    {{ trackTable("t-confidence", "How often you were right at each confidence level", "Confidence", t.confidence) }}
-  </details>
-  {% if t.overconfidence %}<p>{{ t.overconfidence }}</p>{% endif %}
-  <p class="muted">The first three rows compare the same games: those where you, the market, and the stats all had a pick. The last row counts every graded pick.</p>
 </section>
 {% endif %}
+</div>
+</div>
+{% endif %}
 
-{% if journal.predictions.length > 0 %}
+{% if journal.groups.length %}
+<section aria-labelledby="picks-heading" class="pick-groups">
+<h2 id="picks-heading">Your picks</h2>
+{%- for g in journal.groups %}
+<details class="pick-group"{% if g.open %} open{% endif %}>
+<summary>{{ g.title }} ({{ g.picks.length }})</summary>
 <ul class="card-grid" role="list">
-  {%- for p in journal.predictions %}
+  {%- for p in g.picks %}
   <li>
-    <article aria-labelledby="pred-{{ p.id }}-heading" class="card">
-      <h2 id="pred-{{ p.id }}-heading">{{ p.gameLabel }}, {{ p.gameDateEt }}</h2>
-      <p><strong>Pick:</strong> {{ resultIcon(p.outcome) }}{{ p.pickLine }}. <strong>Line at prediction:</strong> {{ p.lineAtPrediction }}</p>
-      <p><strong>Result:</strong> {{ p.resultLine }}</p>
+    <article aria-labelledby="pred-{{ p.id }}-heading" class="card pick-card">
+      <h3 id="pred-{{ p.id }}-heading">{{ p.gameLabel }}, {{ p.gameDateEt }}</h3>
+      <p class="pick-line">{{ resultIcon(p.outcome) }}{{ p.pickLine }}</p>
+      <p>{{ p.resultLine }}. Line when you picked: {{ p.lineAtPrediction }}.</p>
+      {% if p.story %}<p>{{ p.story }}</p>{% endif %}
       <p><strong>Your reasoning:</strong> {{ p.reasoning }}</p>
       {% if p.syncNote %}<p><strong>Sync note:</strong> {{ p.syncNote }}</p>{% endif %}
-
       {% if p.snapshot %}
       <details>
-        <summary>Inputs snapshotted at prediction time</summary>
+        <summary>What the card showed when you picked</summary>
         <dl>
           <div><dt>Line</dt><dd>{{ p.snapshot.line }}</dd></div>
           <div><dt>{{ p.snapshot.awayAbbr }} form</dt><dd>{{ p.snapshot.awayForm }}</dd></div>
@@ -178,8 +323,8 @@ navCurrent: review
       {% endif %}
 
       {% if p.graded %}
-      <section aria-label="Retrospective: {{ p.gameLabel }}" class="retro-done">
-        <h3>Retrospective</h3>
+      <details>
+        <summary>What decided the game</summary>
         {% if p.autoRetroItems %}
         <ul class="fact-list">
           {%- for item in p.autoRetroItems %}
@@ -188,11 +333,14 @@ navCurrent: review
         </ul>
         <p class="muted">Computed from your pick, the market line, the box score, and the live win-probability path.</p>
         {% else %}
-        <p>Being generated; refresh in a moment.</p>
+        <p>Being generated. Refresh in a moment.</p>
         {% endif %}
-        {% if p.retroNotes %}
-        <p><strong>Your notes:</strong> {{ p.retroNotes }}</p>
-        {% else %}
+      </details>
+      {% if p.retroNotes %}
+      <p><strong>Your notes:</strong> {{ p.retroNotes }}</p>
+      {% else %}
+      <details>
+        <summary>Add a note</summary>
         <form method="post" action="/retro" class="retro-form">
           <input type="hidden" name="predictionId" value="{{ p.id }}">
           <div class="field">
@@ -201,11 +349,14 @@ navCurrent: review
           </div>
           <button type="submit">Save notes</button>
         </form>
-        {% endif %}
-      </section>
+      </details>
+      {% endif %}
       {% endif %}
     </article>
   </li>
   {%- endfor %}
 </ul>
+</details>
+{%- endfor %}
+</section>
 {% endif %}

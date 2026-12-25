@@ -4,13 +4,7 @@ permalink: "/insights/"
 title: "Insights"
 navCurrent: insights
 ---
-{% macro tiles(list) -%}
-<dl class="tiles">
-    {%- for t in list %}
-    <div class="tile"><dt>{{ t.label }}</dt><dd><span class="tile-big">{{ t.big }}</span>{% if t.small %}<span class="tile-small">{{ t.small }}</span>{% endif %}</dd></div>
-    {%- endfor %}
-  </dl>
-{%- endmacro %}
+{% from "findings.njk" import tiles %}
 <h1>Insights</h1>
 
 {% if insights.predictors %}

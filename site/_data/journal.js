@@ -2,61 +2,93 @@
 // every prediction with display fields precomputed for the template.
 
 import { getScoreboard } from "../../lib/espn.mjs";
-import { trackRecord, overconfidence } from "../../lib/trackrecord.mjs";
-import { confidenceChart, confidenceSummary, promiseAt, learningChart, learningSummary, learningFacts, LEARN_START } from "../../lib/charts.mjs";
-import { learningLegend, confidenceLegend } from "../../lib/legends.mjs";
-import { predictorStudy } from "../../lib/predictors.mjs";
+import { trackRecord, overconfidence, promiseAt } from "../../lib/trackrecord.mjs";
+import { gameThreesSwing } from "../../lib/anatomy.mjs";
+import { predictorStudy, SIGNALS } from "../../lib/predictors.mjs";
+import * as R from "../../lib/reviewview.mjs";
 
 /** The track record, worded and formatted for the Review page. */
-function trackView(t) {
+function trackView(t, { signalSides = null, retros }) {
   if (t.graded === 0) return null;
   const pc = (x) => (x.games ? `${x.pct.toFixed(0)}%` : "–");
   const of = (x) => (x.games ? `${x.right} of ${x.games}` : "none yet");
   const row = (label, x, note = "") => ({ label, right: pc(x), count: of(x), note });
-  // The comparison uses the same games for all three, so it matches the
-  // learning curve. Your record on every graded pick follows it.
-  const f = learningFacts(t.series);
-  const same = (right) => ({ games: f.all.games, right, pct: (100 * right) / f.all.games });
+  const share = (right, games) => ({ games, right, pct: games ? (100 * right) / games : null });
+
+  // What the odds, the stats, and the game itself say about each pick.
+  const swing = (p) => {
+    let threes = null;
+    try {
+      threes = gameThreesSwing(p.gameId, p.pick);
+    } catch {
+      // No lineup history: the shooting check is left out.
+    }
+    return { low: comebackLow(retros.get(p.id)), threes };
+  };
+  const picks = t.picks.map((p) => ({ ...p, signals: signalSides?.(p.gameId) ?? null, swing: swing(p) }));
+  const overall = R.vsOdds(picks);
+  const misses = R.missReview(picks);
+  const stats = R.statReview(picks, SIGNALS.filter((x) => x.stat));
+  const chance = (p) => (p.chance == null ? "No odds" : `${Math.round(p.chance)}%`);
+  const oneDp = (x) => (x.games ? `${x.right} of ${x.games} (odds said ${x.expected.toFixed(1)})` : "None yet");
+
+  // You, the market, and the stats, counted on the same games.
+  const n = t.series.length;
+  const same = (key) => share(t.series.filter((x) => x[key]).length, n);
+  const lined = picks.filter((p) => p.onFavorite !== null);
+  const you = share(lined.filter((p) => p.right).length, lined.length);
+  const market = share(lined.filter((p) => p.right === p.onFavorite).length, lined.length);
+
   return {
-    early: t.graded < 30,
     graded: t.graded,
-    compareGames: f ? f.all.games : 0,
-    compare: f
-      ? [
-          row("You", same(f.all.you)),
-          row("The market's favorite", same(f.all.market)),
-          row("The Line check's stats", same(f.all.stats), "Rebuilt from each pick's snapshot with the Line check's fitted weights, without minutes missing"),
-          row("You, on every graded pick", t.you, "Includes games without a line or a stats pick"),
-        ]
-      : [row("You, on every graded pick", t.you)],
-    learningNotes: f
-      ? [
-          `Same team as the market: ${f.sameAsMarket} of ${f.all.games} picks.`,
-          f.against.games
-            ? `When you went against the market (${f.against.games} ${f.against.games === 1 ? "pick" : "picks"}): you were right ${f.against.you} ${f.against.you === 1 ? "time" : "times"}, the market ${f.against.market}. This is where your own read shows.`
-            : "You have not gone against the market yet.",
-        ]
-      : [],
+    early: t.graded < 30,
+    top: {
+      you: lined.length ? pc(you) : pc(t.you),
+      market: lined.length ? pc(market) : null,
+      games: lined.length || t.graded,
+      note: R.overallNote(picks),
+      answer: R.overallAnswer(picks),
+      tiles: [
+        { label: "Every graded pick", big: of(t.you), small: `right, ${pc(t.you)}` },
+        overall.games ? { label: "The odds expected", big: `${Math.round(overall.expected)} of ${overall.games}`, small: `you got ${overall.right}` } : null,
+        n ? { label: "The card's stats", big: pc(same("stats")), small: `right, on ${n} games` } : null,
+        t.againstSpread.games ? { label: "Covered the spread", big: pc(t.againstSpread), small: "needs 52.4% to profit" } : null,
+      ].filter(Boolean),
+    },
+    misses: misses && {
+      ...misses,
+      groups: misses.groups.map((g) => ({ ...g, show: g.title.endsWith("lost clearly") ? g.picks.map((p) => ({ label: p.label, story: R.missStory(p) })) : [] })),
+      rows: misses.groups.flatMap((g) => g.picks.map((p) => ({ id: p.id, order: p.order, label: p.label, date: p.date, pick: p.team, chance: chance(p), story: R.missStory(p) }))).sort((a, b) => (a.order < b.order ? 1 : -1)),
+    },
+    stats: stats && { ...stats, rows: stats.rows.map((r) => ({ label: r.label, backed: oneDp(r.backed), against: oneDp(r.against) })) },
+    habits: R.habitReview(picks),
+    sure: R.confidenceReview(picks),
+    trend: R.trendReview(picks),
+    compareGames: n,
+    compare: [
+      ...(n
+        ? [
+            row("You", same("you")),
+            row("The market's favorite", same("market")),
+            row("The Line check's stats", same("stats"), "Rebuilt from each pick's snapshot with the Line check's fitted weights, without minutes missing"),
+          ]
+        : []),
+      row("You, on every graded pick", t.you, "Includes games without a line or a stats pick"),
+    ],
     confidence: t.byConfidence.map((c) => row(`Confidence ${c.confidence}`, c, `Promises about ${promiseAt(c.confidence)}%${c.expectedPct != null ? `. Teams at those spreads usually win ${Math.round(c.expectedPct)}%` : ""}`)),
     overconfidence: overconfidence(t.byConfidence),
-    chart: confidenceChart(t.byConfidence),
-    chartSummary: confidenceSummary(t.byConfidence),
-    chartLegend: confidenceLegend(confidenceChart(t.byConfidence)),
-    learning: learningChart(t.series) ? { narrow: learningChart(t.series, "narrow"), wide: learningChart(t.series, "wide") } : null,
-    learningSummary: learningSummary(t.series),
-    learningLegend: learningLegend(learningChart(t.series, "wide"), LEARN_START),
     learningRows: (() => {
       let right = 0;
       const word = (ok) => (ok ? "Right" : "Wrong");
-      return t.series.map((s, i) => {
-        if (s.you) right++;
+      return t.series.map((x, i) => {
+        if (x.you) right++;
         return {
           n: i + 1,
-          date: s.date,
-          side: s.withMarket ? "With the market" : "Against",
-          you: word(s.you),
-          market: word(s.market),
-          stats: word(s.stats),
+          date: x.date,
+          side: x.withMarket ? "With the market" : "Against",
+          you: word(x.you),
+          market: word(x.market),
+          stats: word(x.stats),
           running: `${Math.round((100 * right) / (i + 1))}%`,
         };
       });
@@ -81,7 +113,7 @@ function trackView(t) {
     ],
   };
 }
-import { getGameRecap } from "../../lib/recap.mjs";
+import { getGameRecap, comebackLow } from "../../lib/recap.mjs";
 import {
   listPredictions,
   listUnreconciled,
@@ -242,7 +274,7 @@ export default async function () {
         ? notPlayed.has(p.id)
           ? `Not graded: the game was ${notPlayed.get(p.id).toLowerCase()}`
           : "Awaiting result"
-        : `${p.pick_correct ? "Correct" : "Incorrect"}, final ${p.final_away_score}–${p.final_home_score}`,
+        : `Final ${p.final_away_score}–${p.final_home_score}`,
       snapshot: snapshotSummary(p.snapshot_json),
       autoRetroItems: parseRetroItems(p.auto_retro),
       retroNotes: p.retro_notes ?? "",
@@ -256,17 +288,30 @@ export default async function () {
 
   let usualAt = null;
   let lineModel = null;
+  let signalSides = null;
   try {
     const study = predictorStudy();
     usualAt = study.usualAt;
     lineModel = study.lineModel;
+    signalSides = study.signalSides;
   } catch {
     // Without lineup history, the underdog comparison is left out, and the
     // stats side falls back to the fixed weights.
   }
+  const retros = new Map(predictions.map((p) => [p.id, p.autoRetroItems]));
+  const track = trackView(trackRecord(rows, { usualAt, lineModel }), { signalSides, retros });
+  const stories = new Map((track?.misses?.rows ?? []).map((r) => [r.id, r.story]));
+  for (const p of predictions) p.story = p.outcome === "incorrect" ? (stories.get(p.id) ?? null) : null;
+  // Newest first within each group. Only picks still waiting start open.
+  const groups = [
+    { title: "Waiting for a result", open: true, picks: predictions.filter((p) => !p.graded) },
+    { title: "Misses", open: false, picks: predictions.filter((p) => p.outcome === "incorrect") },
+    { title: "Right picks", open: false, picks: predictions.filter((p) => p.outcome === "correct") },
+  ].filter((g) => g.picks.length);
   return {
     predictions,
-    track: trackView(trackRecord(rows, { usualAt, lineModel })),
+    track,
+    groups,
     summary:
       predictions.length === 0
         ? "No predictions logged yet. Pick a game on the slate to start."

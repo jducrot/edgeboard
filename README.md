@@ -197,52 +197,42 @@ line compares both teams' 3-point shooting with their own season averages
 and says whether a shooting night decided it. A postponed or canceled game shows
 ESPN's status (for example "Postponed") and is never treated as played.
 
-Every chart on the Review and Insights pages has a legend below it, in
-plain English: the question the chart answers, then each symbol, drawn as
-in the chart, with what it means. The wording lives in `lib/legends.mjs`.
+**Review** (`/review/`): how your picks are doing, and why. Like Insights,
+each card leads with its answer and nothing needs a legend. The page opens
+with a scoreboard, you against the market on the same games, and "Short
+answers" that link to each card. The wording and limits live in
+`lib/reviewview.mjs`.
 
-Review's confidence table shows how often teams at the spreads you picked
-usually win, and names the level where your confidence ran furthest ahead
-of that.
+Every result is held against the same yardstick: how many of those picks
+the odds said would be right. A pick's chance comes from the moneylines
+saved with it, or from how often teams at that spread usually win. "Better"
+or "worse" needs a gap that luck alone would give about 1 time in 20, and
+groups under 10 picks say "Too few to tell".
 
-**Review** (`/review/`): first, **Your track record**: how often you were
-right compared with the market's favorite and the Line check's stats on
-the same games, then by confidence level, favorite or underdog (with the
-usual underdog rate at those spreads), home or road, and against the
-spread. Once a quick pick is graded, a table compares quick picks with
-picks you wrote out, and quick picks by what backed them (the market, the
-stats, the Upset Alert, or no signal), so you can see whether looking
-closer pays off. Rows under 10 picks say they are too few to tell.
-The comparison counts you, the market, and the stats on the same
-games, the games where all three had a pick, and a last row gives your
-record on every graded pick. The stats side is rebuilt from each pick's
-snapshot with the Line check's fitted weights. Once 15 picks are graded,
-a **learning curve** shows your running percent right, pick by pick from
-pick 10 (before that, one pick moves the line 10 points or more), against
-the market's favorite and the stats: you as a thick solid line with a
-shaded likely range, the market dashed, the stats dotted, each labelled
-at its end with room to spare. The axis is zoomed to the data, starting
-at the nearest 10% below the lowest point, and the legend says where it
-starts. It is drawn twice, wide for larger screens and narrow for phones,
-so the text stays readable, and only one is ever shown. Its summary gives
-each side's record on the same games, how often you picked the market's
-team (which is why the lines move together), and your last 20 picks
-against the ones before. Below it: how often you went against the market
-and how you and the market did on those picks, and every pick in a table
-under "Show the numbers". A **confidence chart** shows, for each confidence level, how often
-you were right (bars, with the percentage and pick count under each) next
-to what the level promises (a dashed line from a coin flip at 1 to a lock
-at 5), with a thin line through each bar for its likely range, which is
-wide when a level has few picks. A visible one-sentence summary names the chart for screen readers,
-and the numbers are in a table under "Show the numbers". Levels with fewer
-than 3 picks are listed but do not decide whether your record climbs with
-your confidence. Below it, every prediction with its result. Finished games
-are graded automatically, with the same check mark or X next to each
-pick (a pick on a postponed game says "Not graded" instead), and each
-graded pick gets a computed
-retrospective as a bulleted list, plus a box for your own notes. Each pick
-keeps its frozen snapshot, viewable inline. A link downloads every pick as
-a spreadsheet.
+- **Were your misses bad reads or bad breaks?** A game turned if the winner
+  had dropped to a 20% live chance or less, if 3-point shooting above or
+  below both teams' season averages was worth more than the final margin,
+  or if it was decided by 5 points or fewer. Right picks are held to the
+  same test, because luck also gives wins. Each miss is then sorted by how
+  good the read was before tip-off.
+- **Which kinds of picks work for you?** Favorites, underdogs, home, road,
+  written, and quick picks. The tables under "Show the numbers" add the
+  spread and what backed each quick pick.
+- **Is any stat tripping you up?** Each counted stat, checked when it backed
+  your team and when it went against you. It needs 20 picks and a clear
+  shortfall to be called a problem. Between that and fine is "worth
+  watching, but it could be luck". This card needs lineup history.
+- **Does your confidence mean something?** Yes only when your 4s and 5s win
+  clearly more often than your 1s and 2s. Its table also names the level
+  where your confidence ran furthest ahead of the spread.
+- **Are you getting better?** Picks in blocks of 20, from 30 picks on.
+
+Below that, every pick, grouped into waiting, misses, and right picks. Each
+card shows the pick, the result, your reasoning, and for a miss, one line on
+how it got away. Finished games are graded automatically (a pick on a
+postponed game says "Not graded"). The snapshot from when you picked, what
+decided the game, and a box for your own note open on request. A link
+downloads every pick as a spreadsheet.
 
 **Insights** (`/insights/`): research on every game in lineup history,
 each scored only from what its card would have shown before tip-off.
@@ -676,24 +666,17 @@ The tests cover:
   server both refuse a pick without one, and there is no margin field.
 - Your track record: you against the market and the stats on the same
   games, by confidence, side, and spread.
-- The confidence chart: bars and the promise line match the record, labels
-  never sit where marks can cross them, each bar's likely range contains
-  it, the visible summary names the chart, the numbers are in a table, the
-  marks measure 3:1 or better in light and dark, and they stay visible in
-  Windows High Contrast mode.
-- The learning curve: graded from real finished games in a copy of its
-  own, oldest first, only on games all three called, running percent right
-  plotted where it belongs, end labels never overlapping, the three lines
-  solid, dashed, and dotted, marks at 3:1 in both schemes, axe clean, and
-  no sideways scrolling at 320px.
+- The Review answers: right picks held against the odds on the same games,
+  what counts as a game turning (for you as well as against you), every
+  miss in exactly one group, a stat called a problem only on a clear
+  shortfall, and "yes" only when the numbers say so. In a real browser,
+  with picks graded from finished games: one square per pick matching the
+  words, short answers that link to every card, axe clean, and no sideways
+  scrolling at 320px or with WCAG text spacing.
 - The confidence check: the level each chance fits, the same scale Review
   uses, the moneyline fallback, how a saved pick compares, and on Review
   the level that ran furthest ahead of the spread, only with 10 or more
   picks and a gap of 5 points or more.
-- The chart legends on Review: every mark a chart draws is explained and
-  nothing else is, and the wording avoids statistics jargon. In a real
-  browser, each legend sits below its chart as a named list whose symbols
-  match the chart's colors.
 - The Insights findings: every signal lands in one group, the group its
   numbers earned, and each group's count is right. The 100 squares match
   the number under them, stay visible at 3:1 and in Windows High Contrast

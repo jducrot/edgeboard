@@ -801,37 +801,6 @@ test("track record: quick picks against written-out ones, and by what backed the
 
 /* -------------------------------- charts ------------------------------- */
 
-test("confidence chart: bars match the record, empty levels have none, the promise runs 50% to 100%", async () => {
-  const C = await import("../lib/charts.mjs");
-  const levels = [
-    { confidence: 1, games: 0, right: 0, pct: null },
-    { confidence: 2, games: 2, right: 1, pct: 50 },
-    { confidence: 3, games: 22, right: 13, pct: 59.1 },
-    { confidence: 4, games: 4, right: 4, pct: 100 },
-    { confidence: 5, games: 0, right: 0, pct: null },
-  ];
-  const c = C.confidenceChart(levels);
-  const bar = (n) => c.bars.find((b) => b.confidence === n);
-  assert.equal(bar(1).has, false);
-  assert.equal(bar(1).value, "none");
-  assert.equal(bar(4).y, c.grid.find((g) => g.p === 100).y, "a 100% bar reaches the 100% line");
-  assert.equal(bar(2).y, c.grid.find((g) => g.p === 50).y, "a 50% bar reaches the 50% line");
-  assert.ok(c.valueY > c.axisY && c.countY > c.valueY, "values and counts sit below the bars, where nothing crosses them");
-  assert.ok(c.titleY <= c.height, "and inside the chart");
-  assert.equal(bar(3).count, "13 of 22");
-  const [first, , , , last] = c.promise.split(" ").map((p) => Number(p.split(",")[1]));
-  assert.equal(first, c.grid.find((g) => g.p === 50).y, "1 promises a coin flip");
-  assert.equal(last, c.grid.find((g) => g.p === 100).y, "5 promises a lock");
-  assert.equal(
-    C.confidenceSummary(levels),
-    "Confidence chart: you were right 50% at 2 (1 of 2), 59% at 3 (13 of 22), 100% at 4 (4 of 4). Your record climbs with your confidence, which is what a well-calibrated record does. The lines through the bars show each likely range, which is wide below 10 picks.",
-  );
-  assert.match(C.confidenceSummary(levels.map((l) => (l.confidence === 4 ? { ...l, pct: 25, right: 1 } : l))), /does not climb steadily/);
-  // One lucky pick at a low level does not decide the verdict.
-  const lucky = levels.map((l) => (l.confidence === 1 ? { ...l, games: 1, right: 1, pct: 100 } : l));
-  assert.match(C.confidenceSummary(lucky), /climbs with your confidence/);
-});
-
 /* ---------------------------- upset potential -------------------------- */
 
 test("Upset Potential: the model fits, the tier follows the number shown, and the reasons say why", async () => {
@@ -1287,52 +1256,6 @@ test("Review: the learning series runs oldest first, only on games all three cal
   assert.equal(statsSide(JSON.parse(snap(100, 120)), model), "away");
 });
 
-test("charts: the learning curve starts at pick 10, zooms its axis to the data, and keeps every label inside", async () => {
-  const C = await import("../lib/charts.mjs");
-  const series = Array.from({ length: 40 }, (_, i) => ({ date: `d${i}`, you: i % 4 !== 0, market: i % 5 !== 0, stats: i % 3 !== 0, withMarket: i % 6 !== 0 }));
-  assert.equal(C.learningChart(series.slice(0, 14)), null, "no chart under 15 picks");
-  for (const size of ["narrow", "wide"]) {
-    const c = C.learningChart(series, size);
-    assert.equal(c.ticks[0].label, String(C.LEARN_START), "the lines start at pick 10");
-    assert.equal(c.lines.you.points.split(" ").length, 40 - C.LEARN_START + 1);
-    // Running % right from pick 10 on: the lowest is 60% (stats, 6 of 10), so the axis starts at 50%.
-    assert.equal(c.lo, 50, "the axis starts at the nearest 10% below the lowest point");
-    assert.equal(c.grid[0].label, "50%");
-    const y = (pct) => c.axisY + ((c.grid.at(-1).y - c.axisY) * (pct - c.lo)) / (Number(c.grid.at(-1).label.replace("%", "")) - c.lo);
-    const lastY = Number(c.lines.you.points.split(" ").at(-1).split(",")[1]);
-    assert.ok(Math.abs(lastY - y(75)) < 0.2, "30 of 40 right sits at 75%");
-    const ys = c.labels.map((l) => l.y).sort((a, b) => a - b);
-    assert.ok(ys.every((v, i) => i === 0 || v - ys[i - 1] >= 12.99), "end labels never overlap");
-    // Every label fits inside the drawing, at about 7.4 units per bold character.
-    for (const l of c.labels) assert.ok(l.x + 7.4 * l.text.length <= c.width, `${size}: "${l.text}" fits`);
-    assert.ok(c.labels.every((l) => l.y > 10 && l.y < c.height), "and inside top to bottom");
-  }
-  assert.equal(C.learningChart(series, "wide").width, 640);
-  // Tied results: the three labels sit centered on the shared line end.
-  const tied = Array.from({ length: 30 }, (_, i) => ({ date: `d${i}`, you: i % 3 !== 0, market: i % 3 !== 0, stats: i % 3 !== 0, withMarket: true }));
-  const t = C.learningChart(tied, "narrow");
-  const lineEnd = Number(t.lines.you.points.split(" ").at(-1).split(",")[1]) + 4;
-  assert.ok(Math.abs(t.labels.reduce((a, l) => a + l.y, 0) / 3 - lineEnd) < 0.2, "the tied group is centered on the line");
-  const s = C.learningSummary(series);
-  assert.equal(
-    s,
-    "Learning curve: on the 40 games where you, the market, and the stats all had a pick, you were right 30 times (75%), the market 32 (80%), and the stats 26 (65%). You picked the same team as the market in 33 of the 40, so your results and the market's mostly rise and fall together. In your last 20 picks: you 75%, the market 80%, the stats 65%. In your first 20: you 75%, the market 80%, the stats 65%.",
-  );
-  assert.match(C.learningSummary(tied), /each was right 20 times \(67%\)/, "identical records are said once");
-  assert.match(C.learningSummary(series.map((x, i) => ({ ...x, withMarket: i % 2 === 0 }))), /in only 20 of the 40, so your results often differ/);
-  assert.match(C.learningSummary(series.slice(0, 20)), /shaded range is wide/);
-  const f = C.learningFacts(series);
-  assert.deepEqual(f.against, { games: 7, you: 3, market: 5 }, "picks 0, 6, 12, 18, 24, 30, 36 went against the market");
-});
-
-test("charts: confidence bars carry likely ranges that contain them", async () => {
-  const C = await import("../lib/charts.mjs");
-  const c = C.confidenceChart([1, 2, 3, 4, 5].map((n) => ({ confidence: n, games: n === 2 ? 0 : 8, right: n === 2 ? 0 : 6, pct: n === 2 ? null : 75 })));
-  for (const b of c.bars.filter((b) => b.has)) assert.ok(b.rangeTop < b.y && b.y < b.rangeBottom, "the bar top sits inside its range");
-  assert.equal(c.bars[1].rangeTop, null, "no range without picks");
-  assert.match(C.confidenceSummary([{ confidence: 3, games: 4, right: 3, pct: 75 }]), /likely range, which is wide below 10 picks/);
-});
-
 /* ----------------------- the slate's answer-first view ----------------------- */
 
 const V = await import("../lib/slateview.mjs");
@@ -1442,47 +1365,6 @@ test("slate view: the minutes tile says how many are listed out, so 0 minutes wi
   assert.equal(V.minutesTile({ abbr, minutes: { away: null, home: { missing: 3 } }, listedOut: { away: 4, home: 2 } }), null, "nothing to show without lineup history");
 });
 
-/* ------------------------------ chart legends ------------------------------ */
-
-test("chart legends: every mark a chart draws is explained, and nothing that is not drawn", async () => {
-  const L = await import("../lib/legends.mjs");
-  const C = await import("../lib/charts.mjs");
-  const root = new URL("../site/", import.meta.url);
-  const pages = (await Promise.all(["insights.njk", "review.njk"].map((f) => fs.readFile(new URL(f, root), "utf8")))).join("\n");
-  const macro = await fs.readFile(new URL("_includes/chart-legend.njk", root), "utf8");
-
-  const series = Array.from({ length: 20 }, (_, i) => ({ you: i % 3 > 0, market: i % 4 > 0, stats: i % 5 > 0, withMarket: true, date: "2026-12-01" }));
-  const levels = [1, 2, 3, 4, 5].map((c) => ({ confidence: c, games: 10, right: 6, pct: 60 }));
-
-  const legends = {
-    "learning-chart": L.learningLegend(C.learningChart(series, "wide"), C.LEARN_START),
-    "confidence-chart": L.confidenceLegend(C.confidenceChart(levels)),
-  };
-  // Which drawing classes each legend symbol accounts for.
-  const covers = {
-    bar: ["bar"],
-    "bar-range": ["range-halo", "range-on-bar"], promise: ["promise"],
-    "line-you": ["line-you"], "line-market": ["line-market"], "line-stats": ["line-stats"], band: ["band"],
-  };
-  const furniture = ["svg", "label", "value", "grid"]; // text and gridlines read for themselves
-  for (const [name, legend] of Object.entries(legends)) {
-    const svg = new RegExp(`<svg class="[^"]*${name}[\\s\\S]*?</svg>`).exec(pages)[0];
-    const drawn = [...new Set([...svg.matchAll(/chart-(dot|ring|range-halo|range-on-bar|range|reference|usual|bar|promise|line-\w+|band|svg|label|value|grid)\b(?!-)/g)].map((m) => m[1]))].filter((c) => !furniture.includes(c));
-    const explained = legend.items.flatMap((i) => covers[i.mark]);
-    assert.deepEqual([...explained].sort(), drawn.sort(), `${name}: marks drawn and marks explained`);
-    for (const i of legend.items) {
-      assert.ok(macro.includes(`mark == "${i.mark}"`), `${name}: a symbol is drawn for ${i.mark}`);
-      assert.match(i.name, /^[A-Z]/, "each mark is named in words");
-      assert.match(i.text, /\.$/);
-    }
-    assert.match(legend.about, /^(Each|This) /, `${name}: says what the chart shows`);
-    assert.doesNotMatch(JSON.stringify(legend), /confidence interval|95%|calibrat|regress|statistical|percentile|undefined|NaN/i, `${name}: plain English`);
-    assert.ok(pages.includes(`chartLegend("${name}"`), `${name}: the page shows its legend`);
-  }
-  assert.match(legends["learning-chart"].notes[0], /starts at pick 10,.* The scale starts at \d+%, not 0/);
-  assert.equal(L.learningLegend(null), null, "no chart, no legend");
-});
-
 test("insights: every signal lands in the group its numbers earned, and none is dropped", async () => {
   const A = await import("../lib/insightview.mjs");
   const sig = (label, standing, diff, games = 100) => ({ label, standing, diff, games });
@@ -1559,7 +1441,7 @@ test("insights: the 9-stat finding always carries its record on new games", asyn
 
 test("confidence check: each team's chance at this spread, the level it fits, and how a saved pick compares", async () => {
   assert.deepEqual([31, 50, 56, 57, 69, 75, 81, 82, 93, 94, 100].map(V.fitLevel), [1, 1, 1, 2, 3, 3, 3, 4, 4, 5, 5]);
-  const { promiseAt } = await import("../lib/charts.mjs");
+  const { promiseAt } = await import("../lib/trackrecord.mjs");
   for (const n of [1, 2, 3, 4, 5]) assert.equal(V.fitLevel(promiseAt(n)), n, "the same scale the Review page grades by");
   const c = V.confidenceCheck({ abbr: SA, marketHome: -9.5, usualDogPct: 23.4, win: { away: 70, home: 30 } });
   assert.equal(c.text, "MIN fits a 3, SAC fits a 1.", "short on the card, away team first");
@@ -1573,6 +1455,121 @@ test("confidence check: each team's chance at this spread, the level it fits, an
   assert.equal(V.confidenceVerdict(c, "away"), "The spread fits a 3.");
   assert.equal(V.confidenceVerdict(m, "home"), "The moneylines fit a 3.");
   assert.equal(V.confidenceVerdict(null, "away"), null);
+});
+
+/* --------------------------------- Review --------------------------------- */
+
+// A graded pick as the Review page's rules see it.
+const rp = (right, o = {}) => ({ right, chance: 60, pick: "home", team: "CLE", onFavorite: true, confidence: 3, margin: right ? 12 : -12, swing: { low: null, threes: 0 }, ...o });
+const many = (n, right, o) => Array.from({ length: n }, (_, i) => rp(i < right, o));
+
+test("Review: right picks are held against the odds, on the same games", async () => {
+  const R = await import("../lib/reviewview.mjs");
+  const t = R.vsOdds([...many(10, 6), rp(true, { chance: null })]);
+  assert.deepEqual([t.games, t.right, Math.round(t.expected)], [10, 6, 6], "a pick without odds counts in neither number");
+  assert.equal(R.overallAnswer(many(50, 30)), "Your picks do about as well as the pregame odds allow.");
+  assert.equal(R.overallAnswer(many(50, 42)), "You are beating the pregame odds.");
+  assert.match(R.overallAnswer(many(50, 18)), /less often than the pregame odds/);
+  assert.match(R.overallAnswer(many(5, 5)), /^Too few/);
+  assert.match(R.overallAnswer([rp(true, { chance: null })]), /^No graded pick had odds/);
+  assert.equal(R.overallNote(many(50, 28)), "The odds expected about 20 misses in 50 picks. You had 22.");
+});
+
+test("Review: a game counts as turned only for a comeback, shooting worth more than the margin, or a close finish", async () => {
+  const R = await import("../lib/reviewview.mjs");
+  const g = (right, margin, low, threes) => R.gameSwings(rp(right, { margin, swing: { low, threes } }));
+  const none = { comeback: false, shooting: false, close: false };
+  assert.deepEqual(g(false, -30, null, -14), none, "cold shooting does not excuse a 30-point loss");
+  assert.deepEqual(g(false, -10, null, -14), { ...none, shooting: true });
+  assert.deepEqual(g(false, -10, null, 14), none, "a miss despite hot shooting was not cost by it");
+  assert.deepEqual(g(true, 10, null, 14), { ...none, shooting: true }, "the same luck counts when it helps");
+  assert.deepEqual(g(true, 10, null, -14), none);
+  assert.deepEqual(g(false, -5, 12, null), { comeback: true, shooting: false, close: true });
+  assert.equal(R.missStory(rp(false, { margin: -8, swing: { low: 4, threes: -13.6 } })), "CLE's live chance reached 96%, then it lost by 8. 3-point shooting cost about 14 points, and it lost by 8.");
+});
+
+test("Review: every miss lands in one group, and right picks that needed luck are counted too", async () => {
+  const R = await import("../lib/reviewview.mjs");
+  const picks = [
+    rp(false, { margin: -3 }), // with the odds, close
+    rp(false), // with the odds, clear
+    rp(false, { onFavorite: false, margin: -2 }), // underdog
+    rp(false, { onFavorite: null, chance: null }), // no odds
+    rp(false, { swing: { low: null, threes: null } }), // no box score yet
+    rp(true, { margin: 1 }), rp(true), rp(true),
+  ];
+  const m = R.missReview(picks);
+  assert.deepEqual(m.groups.map((g) => g.count), [1, 1, 1, 1, 1]);
+  assert.equal(m.groups[1].title, "went with the odds and lost clearly");
+  assert.equal(m.answer, "Mostly not bad breaks: only 2 of your 5 misses turned during the game.");
+  assert.equal(m.note, "It cuts both ways: 1 of your 3 right picks turned your way.");
+  assert.deepEqual(m.sides.map((x) => [x.count, x.of, x.squares.length, x.squares.filter((q) => q.won).length]), [[2, 5, 5, 2], [1, 3, 3, 1]]);
+  assert.deepEqual(m.swings.map((w) => [w.against, w.toward]), [[0, 0], [0, 0], [2, 1]]);
+  assert.equal(R.missReview([rp(true)]), null, "no misses, no card");
+  assert.equal(R.missReview([rp(false)]).groups.length, 3, "empty side groups stay off the page");
+  const big = R.squares(123, 40);
+  assert.equal(new Set(big.squares.map((q) => `${q.x},${q.y}`)).size, 123, "more than 100 picks still get a square each");
+  assert.ok(big.squares.every((q) => q.y + 8.5 <= big.height), "all inside the drawing");
+});
+
+test("Review: a stat is called a problem only when picks fall clearly short of the odds", async () => {
+  const R = await import("../lib/reviewview.mjs");
+  const stats = [{ key: "record", label: "Better record" }, { key: "rest", label: "Rested" }];
+  const run = (picks) => R.statReview(picks, stats);
+  const titles = (r) => r.groups.map((g) => [g.title.split(/[ :,]/).slice(0, 4).join(" "), g.rows.map((x) => x.label)]);
+  const bad = run(many(30, 9, { signals: { record: "home", rest: null } }));
+  assert.equal(bad.answer, "One stat is costing you picks: better record.");
+  assert.match(bad.groups[0].rows[0].more, /^9 of 30 right when it backed you, odds said 18$/);
+  assert.deepEqual(bad.groups.at(-1).rows.map((x) => x.label), ["Rested"], "a stat with no picks is not judged");
+  const against = run(many(30, 9, { signals: { record: "away", rest: null } }));
+  assert.match(against.groups[0].rows[0].more, /when it was against you/, "going against a stat is checked as well");
+  const fine = run(many(30, 18, { signals: { record: "home", rest: "away" } }));
+  assert.equal(fine.answer, "No. None of the card's stats is clearly costing you picks.");
+  assert.deepEqual(titles(fine)[2][1].sort(), ["Better record", "Rested"]);
+  assert.match(run(many(30, 14, { signals: { record: "home", rest: null } })).groups[1].rows[0].label, /Better record/, "short, but within luck: worth watching");
+  const few = run(many(12, 2, { signals: { record: "home", rest: null } }));
+  assert.deepEqual(few.groups.slice(0, 2).map((g) => g.count), [0, 1], "a clear shortfall on 12 picks is worth watching, not a verdict");
+  assert.match(run(many(5, 0, { signals: { record: "home", rest: "home" } })).answer, /^Too few/);
+  assert.equal(run(many(30, 9)), null, "no lineup history, no card");
+});
+
+test("Review: habits, confidence, and progress say yes only when the numbers do", async () => {
+  const R = await import("../lib/reviewview.mjs");
+  assert.match(R.habitReview(many(40, 24)).answer, /No kind of pick stands out/);
+  const mixed = [...many(40, 24), ...many(30, 6, { onFavorite: false, pick: "away", chance: 50, quick: true })];
+  assert.match(R.habitReview(mixed).answer, /You fall short on underdogs, road teams, and quick picks\.$/);
+  assert.match(R.habitReview(many(4, 2)).answer, /^Too few/);
+  const sure = (hi, lo) => R.confidenceReview([...many(40, hi, { confidence: 5 }), ...many(40, lo, { confidence: 1 })]).answer;
+  assert.equal(sure(34, 18), "Yes. Your 4s and 5s were right 85% of the time, your 1s and 2s 45%.");
+  assert.match(sure(26, 24), /^Not yet\./);
+  assert.match(R.confidenceReview(many(40, 20)).answer, /^Too few high and low/);
+  assert.equal(R.trendReview(many(29, 20)), null, "needs 20 recent picks and 10 before them");
+  const t = R.trendReview([...many(25, 15), ...many(20, 12)]);
+  assert.match(t.answer, /^No clear change yet/);
+  assert.deepEqual(t.rows.map((r) => r.label), ["Picks 1 to 20", "Picks 21 to 45"], "a short tail joins the row before it");
+  assert.match(R.trendReview([...many(40, 14), ...many(20, 18)]).answer, /^Yes\./);
+  assert.match(R.trendReview([...many(40, 34), ...many(20, 6)]).answer, /^Not lately\./);
+});
+
+test("Review: each pick's chance comes from its own odds, then the spread, and the comeback is read back from the recap", async () => {
+  const { trackRecord } = await import("../lib/trackrecord.mjs");
+  const { comebackLow, comebackLine } = await import("../lib/recap.mjs");
+  const { threesSwing } = await import("../lib/anatomy.mjs");
+  const game = { home: { abbreviation: "CLE" }, away: { abbreviation: "DAL" } };
+  const row = (pick, odds, line = "CLE -5") => ({ id: 1, pick, pick_team: "X", confidence: 3, line_at_prediction: line, snapshot_json: JSON.stringify({ game, odds }), reconciled_at_utc: "x", final_home_score: 100, final_away_score: 110, pick_correct: pick === "away" ? 1 : 0 });
+  const at = (...a) => trackRecord([row(...a)], { usualAt: () => 36 }).picks[0];
+  assert.equal(at("home", { homeMoneyline: -200, awayMoneyline: 200 }).chance, 67);
+  assert.equal(at("away", { homeMoneyline: -200, awayMoneyline: 200 }).chance, 33);
+  assert.equal(at("away", null).chance, 36, "no moneyline: how often teams at that spread win");
+  assert.equal(at("home", null).chance, 64);
+  assert.equal(at("home", null, null).chance, null);
+  assert.deepEqual([at("home", null).margin, at("away", null).margin, at("away", null).onFavorite], [-10, 10, false]);
+  assert.equal(comebackLow(["Factor: x", comebackLine("DAL", 0.044)]), 4, "the reader understands the writer");
+  assert.equal(comebackLow(["DAL controlled this nearly wire to wire"]), null);
+  assert.equal(comebackLow(null), null);
+  const usual = { tpm: 100, tpa: 300 }; // a third of its 3s
+  assert.equal(threesSwing({ tpm: 6, tpa: 30 }, { tpm: 14, tpa: 30 }, usual, usual), -24, "4 makes under usual against 4 over: 24 points");
+  assert.equal(threesSwing({ tpm: 6, tpa: 30 }, { tpm: 14, tpa: 30 }, { tpm: 5, tpa: 20 }, usual), null, "too few tries for an average");
 });
 
 test("confidence check on Review: names the level that ran furthest ahead of the spread", async () => {
