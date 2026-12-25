@@ -975,7 +975,7 @@ test("research: the This season columns count only the latest season", () => {
     stack: [{ label: "None", games: 0 }, { label: "7 or more", games: 0 }],
     seasonUpsets: [{ season: 2026, games: 1230, upsetPct: 30.9 }, { season: 2027, games: 281, upsetPct: 31.3 }],
   });
-  assert.ok(lines.includes('This season so far, underdogs won 31.3% of 281 regular-season games, against 30.9% of 1,230 last regular season. The "This season" column below shows whether each lean is repeating. This season\'s numbers are still small, so read them as early signs only.'));
+  assert.ok(lines.includes('This season so far, underdogs won 31.3% of 281 regular-season games, against 30.9% of 1,230 last regular season. The "This season" column under "Show the numbers" shows whether each lean is repeating. This season\'s numbers are still small, so read them as early signs only.'));
 });
 
 /* ------------------------------- trends ------------------------------- */
@@ -1587,4 +1587,44 @@ test("slate view: the Upset Alert's line gives the record on new games first", (
   assert.equal(line(test), "9 of 13 stats back TOR. On new games, alerts have won 4 of 12.");
   assert.equal(line({ ...test, new: { games: 0, won: 0 } }), "9 of 13 stats back TOR. In past games, alerts won 45 of 75.");
   assert.equal(line(null), "9 of 13 stats back TOR.");
+});
+
+test("insights: the short answers follow the numbers, in both directions", async () => {
+  const A = await import("../lib/insightview.mjs");
+  const sig = (label, standing, games = 100) => ({ label, standing, games });
+  const CLEAR = "Clearly more than usual";
+  const LEAN = "More than usual, but could be chance";
+  assert.equal(A.upsetsAnswer([sig("Rest", "About the usual rate")]), "No single stat does yet.");
+  assert.equal(A.upsetsAnswer([sig("Rest", LEAN), sig("Form", LEAN), sig("Tiny", LEAN, 20)]), "No single stat does yet. Two lean that way, but it could be chance.");
+  assert.equal(A.upsetsAnswer([sig("Rest", CLEAR), sig("Form", LEAN)]), '"Rest" does so far, but with 2 tested, one can by luck.');
+  assert.match(A.topLine([sig("Rest", CLEAR)]), /One or more stats add to it so far\.$/);
+  assert.match(A.topLine([sig("Rest", CLEAR, 20)]), /No single stat clearly adds to it yet\.$/, "too few games to count");
+
+  const all = { games: 75, won: 45, wonPct: 60, standing: CLEAR };
+  assert.equal(A.alertAnswer({ all, new: { games: 12, won: 4 } }, 9), "Yes in past games: with 9 or more stats behind them, underdogs won 60%. On new games, 4 of 12, too few to tell.");
+  assert.match(A.alertAnswer({ all, new: { games: 40, won: 20 } }, 9), /On new games, 20 of 40\.$/);
+  assert.match(A.alertAnswer({ all: { ...all, standing: LEAN }, new: { games: 0 } }, 9), /^Not clearly .* No new games yet\.$/);
+  assert.equal(A.alertAnswer(null, 9), "No past game has met the rule yet.");
+
+  const tier = (name, fit, predictedPct, wonPct) => ({ tier: name, fit, predictedPct, wonPct, games: 100 });
+  const low = tier("Low", "on", 16, 17);
+  assert.equal(A.calibrationAnswer([low]), "Yes, within chance.");
+  assert.equal(A.calibrationAnswer([low, tier("Moderate", "below", 32, 27.1)]), "Mostly. Moderate ran low: predicted 32%, won 27%.");
+  assert.equal(A.calibrationAnswer([tier("Low", "above", 16, 30), tier("High", "below", 47, 30)]), "Not quite. Low ran high: predicted 16%, won 30%.");
+
+  const band = (atsPct, atsLow) => ({ label: "Strong", ats: { atsPct, atsLow } });
+  assert.equal(A.lineCheckAnswer([band(53, 47)], 52.4), "No. None of its verdicts clearly tops the 52.4% needed to profit.");
+  assert.match(A.lineCheckAnswer([band(60, 53), band(50, 45)], 52.4), /^Maybe\. "Strong" covered 60%/);
+  assert.equal(A.injuryAnswer(0.54, 0.33), "About 1.6 points for a 30-minute starter. The spread already counts most of it.");
+  assert.match(A.injuryAnswer(0.5, 0.1), /counts some of it\.$/);
+  assert.equal(A.injuryAnswer(0.5, null), "About 1.5 points for a 30-minute starter.");
+  const tracks = (season, last10, last3) => [{ key: "season", r: season }, { key: "last10", r: last10 }, { key: "last3", r: last3 }];
+  assert.match(A.trendAnswer(tracks(0.42, 0.4, 0.3)), /^Not much\./);
+  assert.equal(A.trendAnswer(tracks(0.3, 0.4, 0.2)), "Yes. The last 10 games predict better than the full season.");
+  const groups = (low, wonPct = 60) => [{ key: "all", wonPct }, { key: "large", low, coverPct: 56 }];
+  assert.equal(A.cohesionAnswer(groups(46), 52.4), "It wins games, but it does not beat the spread.");
+  assert.match(A.cohesionAnswer(groups(51), 52.4), /^Maybe\./);
+  assert.match(A.cohesionAnswer(groups(53), 52.4), /^Yes, so far/);
+  assert.equal(A.watchAnswer(0, 12), "None of the 12 ideas has earned a place on the cards yet.");
+  assert.equal(A.watchAnswer(1, 12), "1 of 12 ideas has earned a place on the cards.");
 });

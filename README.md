@@ -247,6 +247,15 @@ a spreadsheet.
 **Insights** (`/insights/`): research on every game in lineup history,
 each scored only from what its card would have shown before tip-off.
 
+The page opens with a scoreboard in the slate's style, underdogs against
+favorites, with the underdog's win rate at each spread size. Beside it,
+"Short answers" gives every question below one plain line that links to
+its card. Each card then shows its answer, up to four numbers, and its
+chart. Tables, methods, and full findings open on request. The short
+answers are built by rules in `lib/insightview.mjs`, so they change when
+the numbers do. The page says about 1,150 words before anything is opened,
+down from about 4,000, and a test keeps it under 1,300.
+
 - **What flags an upset?** For each signal on the card (record, net
   rating, defense, rebounding, cohesion, rest, missing starters, the Line
   check, and more), how often the underdog won when that signal backed it.
@@ -259,10 +268,9 @@ each scored only from what its card would have shown before tip-off.
   season's underdog win rate with last season's. Results are labelled in
   words ("Clearly more than usual", "More than usual, but could be
   chance", "About the usual rate"),
-  with tables for how many of the card's 13 stats backed the underdog and
-  for upsets by spread size, and the Upset Alert's record on all games
-  and on new games since it was added. Two charts lead, with their tables
-  under "Show the numbers": a forest plot of every signal (a dot for how
+  and the Upset Alert has its own card with its record on all games and on
+  new games since it was added. Each has a chart, with its table under
+  "Show the numbers": a forest plot of every signal (a dot for how
   many points above or below the usual upset rate its underdogs won, a
   line for its likely range, a dashed mark at the usual rate, and a ring
   for this season where it has 30 or more games), and a chart of how often

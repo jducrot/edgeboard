@@ -209,6 +209,17 @@ The slate card became a scoreboard over quieter numbers, with about 44% fewer wo
 - **Reading load:** a test fails any card that says more than 150 words before something is opened.
 - **Font:** served by the app under `font-src 'self'`. If it does not load, text falls back to Arial Narrow or Arial.
 
+## Addendum: Insights refresh (December 25, 2026)
+
+Insights took the slate's look, with about 71% fewer words before anything is opened. What was checked:
+
+- **axe:** clean in light and dark, at 320px, 1280px, and 1920px, with every section closed and with every section open.
+- **1.4.10:** no sideways page scroll at 320px. Research tables still scroll inside their own named, focusable box.
+- **1.3.2, 2.4.3:** the two columns read in the same order as "Short answers", and stack in that order on a phone.
+- **2.4.4, 2.4.6:** each short answer links to its card by the card's own heading, and a test keeps the two matching.
+- **1.1.1, 1.4.1:** the scoreboard's court lines and bar are decoration. Both rates are text.
+- **Charts:** the plain-English legends stay visible below each chart.
+
 ## Limits of this audit
 
 - **Screen readers.** No screen reader (VoiceOver, NVDA, or JAWS) was run. Names, roles, states, and reading order were verified in the DOM and with axe. A manual pass with VoiceOver on the Mac and NVDA on the PC is recommended, focusing on the Line check flags, the charts' summaries and tables, the pick form, the board's stacked rows on a phone (VoiceOver on iOS especially), and the confidence buttons.

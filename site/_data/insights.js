@@ -6,6 +6,7 @@ import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR, ALERT_STATS }
 import { upsetAnatomy } from "../../lib/anatomy.mjs";
 import { forestChart, forestSummary, stackChart, stackSummary, calibrationChart, calibrationSummary } from "../../lib/charts.mjs";
 import { forestLegend, stackLegend, calibrationLegend } from "../../lib/legends.mjs";
+import * as V from "../../lib/insightview.mjs";
 
 function anatomySection() {
   const a = upsetAnatomy();
@@ -13,6 +14,13 @@ function anatomySection() {
   const p0 = (n) => (n == null ? "–" : `${n.toFixed(0)}%`);
   const pts = (n) => (n == null ? "–" : `${Math.abs(n).toFixed(1)} points`);
   return {
+    answer: `The underdog out-shot the favorite in ${p0(a.battles[0].inUpsets)} of upsets.`,
+    tiles: [
+      { label: "Out-shot the favorite", big: p0(a.battles[0].inUpsets), small: `${p0(a.battles[0].inLosses)} when it lost` },
+      { label: "Hot from 3 while the favorite was cold", big: p0(a.swingInUpsets), small: `${p0(a.swingInLosses)} when it lost` },
+      { label: "Won by 5 or fewer", big: p0(a.closeWithin5), small: "of upsets" },
+      { label: "Spread under 7 points", big: p0(a.under7), small: "of upsets" },
+    ],
     games: count(a.games),
     upsets: count(a.upsets),
     battles: a.battles.map((b) => ({ label: b.label, inUpsets: p0(b.inUpsets), inLosses: p0(b.inLosses), winWhenWon: p0(b.winWhenWon) })),
@@ -59,8 +67,16 @@ function cohesionSection(index, study) {
   const typical = index.typicalPair !== null ? Math.round(index.typicalPair) : 18;
   // A worked example whose gap always lands in the large third.
   const exampleHigh = typical + Math.ceil(bt.cutoffs.large) + 5;
+  const all = group("all");
   const asUnderdog = study?.upsetSignals.find((s) => s.key === "cohesion");
   return {
+    answer: V.cohesionAnswer(bt.groups, bt.breakEven),
+    tiles: [
+      { label: "Beat the spread", big: pct(all.coverPct), small: `of ${count(all.games)}. Profit needs ${bt.breakEven.toFixed(1)}%` },
+      { label: "Won the game", big: pct(all.wonPct), small: "the more cohesive team" },
+      { label: "Won, large gap", big: pct(large.wonPct), small: `of ${count(large.games)}` },
+      { label: "Won, small gap", big: pct(small.wonPct), small: `of ${count(small.games)}` },
+    ],
     verdict: bt.verdict,
     caution: bt.caution,
     breakEven: bt.breakEven.toFixed(1),
@@ -115,6 +131,11 @@ function injurySection(inj) {
   const best = [...inj.variants].sort((a, b) => a.miss - b.miss)[0];
   const spread = Math.max(...inj.variants.map((v) => v.miss)) - Math.min(...inj.variants.map((v) => v.miss));
   return {
+    answer: V.injuryAnswer(inj.perTen, inj.marketPerTen),
+    tiles: [
+      { label: "Cost of 10 minutes missing", big: pts(inj.perTen), small: "a game" },
+      inj.marketPerTen == null ? null : { label: "Already in the spread", big: pts(inj.marketPerTen), small: "for the same 10 minutes" },
+    ].filter(Boolean),
     games: count(inj.games),
     perTen: pts(inj.perTen),
     chance: inj.t >= 1.96 ? "too steady to be chance" : "but chance could produce it",
@@ -157,6 +178,8 @@ function trendSection(trend) {
       : `No trend helps spot upsets: underdogs trending up by ${TREND_BAR} or more points a game more than the favorite won about as often as any underdog at the same spread.`,
   );
   return {
+    answer: V.trendAnswer(trend.tracks),
+    tiles: trend.tracks.map((t) => ({ label: t.label.replace("Scoring margin, ", "").replace(/^./, (c) => c.toUpperCase()), big: r2(t.r) })),
     games: count(trend.games),
     bar: TREND_BAR,
     findings,
@@ -178,6 +201,13 @@ function alertSection(t) {
     new Date(`${t.since}T12:00:00Z`),
   );
   return {
+    answer: V.alertAnswer(t, ALERT_STATS),
+    tiles: [
+      t.all.games ? { label: "Past games", big: `${t.all.won} of ${t.all.games}`, small: `${pct(t.all.wonPct)}. Usual is ${pct(t.all.usualPct)}` } : null,
+      t.new.games
+        ? { label: "New games", big: `${t.new.won} of ${t.new.games}`, small: `${pct(t.new.wonPct)}. Usual is ${pct(t.new.usualPct)}` }
+        : { label: "New games", big: "None yet", small: `since ${since}` },
+    ].filter(Boolean),
     stats: ALERT_STATS,
     since,
     all: t.all.games ? `${pct(t.all.wonPct)} of ${count(t.all.games)} (usual ${pct(t.all.usualPct)})` : null,
@@ -206,6 +236,7 @@ function calibrationSection(cal) {
       : `${pct(t.current.wonPct)} of ${count(t.current.games)} (predicted ${pct(t.current.predictedPct)})${t.current.games < SEASON_MIN ? ", too few to tell" : ""}`,
   }));
   return {
+    answer: V.calibrationAnswer(cal.tiers),
     games: count(cal.games),
     chart: calibrationChart(cal.tiers),
     chartSummary: calibrationSummary(cal.tiers),
@@ -245,9 +276,10 @@ function watchSection(watch) {
   if (!watch?.signals?.length) return null;
   const covered = (t) => (t.atsGames ? `${pct(t.atsPct)} of ${count(t.atsGames)}` : "No games yet");
   const dogs = (u) => (u.games ? `${pct(u.wonPct)} of ${count(u.games)} (usual ${pct(u.usualPct)})` : "None yet");
+  const ready = watch.signals.filter((s) => s.ready).length;
   return {
+    answer: V.watchAnswer(ready, watch.signals.length),
     seasons: watch.seasons,
-    ready: watch.signals.filter((s) => s.ready).length,
     rows: watch.signals.map((s) => ({
       name: s.name,
       flag: s.flag,
@@ -278,7 +310,25 @@ function predictorSection(study) {
   if (!study || study.games === 0) return null;
   const by = (key) => study.upsetSignals.find((s) => s.key === key);
   const record = by("record");
+  const dogPct = Math.round(study.upsetPct);
+  const [last, now] = study.seasonUpsets ?? [];
   return {
+    // The scoreboard at the top: every game with a spread, underdog
+    // against favorite, then the same split by the size of the spread.
+    top: {
+      dog: dogPct,
+      favorite: 100 - dogPct,
+      line: V.topLine(study.upsetSignals),
+      seasons: last && now ? `Regular season: ${pct(now.upsetPct)} this season, ${pct(last.upsetPct)} last season.` : null,
+      tiles: study.bySpread.map((b) => ({ label: b.label, big: b.games ? `${Math.round(b.wonPct)}%` : "–", small: `of ${count(b.games)} games` })),
+    },
+    answer: V.upsetsAnswer(study.upsetSignals),
+    lineCheckAnswer: V.lineCheckAnswer(study.lineCheck, BREAK_EVEN),
+    lineCheckTiles: study.lineCheck.map((b, i) => ({
+      label: ["Stats agree with the line", "Mildly disagree", "Strongly disagree"][i] ?? b.label,
+      big: pct(b.ats.atsPct),
+      small: `of ${count(b.ats.atsGames)}`,
+    })).concat({ label: "Needed to profit", big: `${BREAK_EVEN.toFixed(1)}%`, small: "at standard odds" }),
     games: count(study.games),
     lineGames: count(study.lineGames),
     totalUpsets: count(study.totalUpsets),
@@ -305,7 +355,6 @@ function predictorSection(study) {
       usual: pct(b.usualPct),
       standing: b.standing,
     })),
-    bySpread: study.bySpread.map((b) => ({ label: b.label, games: count(b.games), won: pct(b.wonPct) })),
     winners: study.winners.map((s) => ({
       label: s.label,
       where: s.where,

@@ -1692,6 +1692,98 @@ dl.tiles {
   }
 }
 
+/* Insights, in the slate's look: one scoreboard and a list of short
+   answers, then quiet cards in two columns. */
+.insight-top {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+
+.insight-cols,
+.insight-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-content: start;
+}
+
+.insight-cols {
+  margin-top: 1rem;
+}
+
+@media (min-width: 60em) {
+  .insight-top {
+    grid-template-columns: 23rem minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .insight-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.insight-top .board {
+  margin-top: 0;
+}
+
+.card.insight {
+  height: auto;
+  padding: 1rem 1.125rem;
+  border: 0;
+  border-radius: 10px;
+}
+
+.insight .answer {
+  margin: 0.375rem 0 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.insight .tiles-lead {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.insight .disclosures {
+  margin-top: 0.75rem;
+}
+
+.answers ul {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answers li {
+  break-inside: avoid;
+  padding-block: 0.625rem;
+  border-top: 1px solid var(--border);
+}
+
+.answers a {
+  display: block;
+  font-family: var(--display);
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.answers span {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+@media (min-width: 75em) {
+  .answers ul {
+    columns: 2;
+    column-gap: 2rem;
+  }
+}
+
 @media (forced-colors: active) {
   .win-fav {
     fill: CanvasText;

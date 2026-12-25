@@ -435,7 +435,7 @@ async function checkChart(page, svgSelector, name, rows) {
   assert.equal(await svg.evaluate((el) => el.tabIndex), -1, "not a keyboard stop");
   await checkLegend(page, svgSelector, name);
   // The first "Show the numbers" after the chart (notes may sit between).
-  const details = page.locator(`figure:has(${svgSelector}) ~ details.chart-data`).first();
+  const details = page.locator(`figure:has(${svgSelector}) ~ details.chart-data, figure:has(${svgSelector}) ~ .disclosures > details.chart-data`).first();
   assert.equal((await details.locator("summary").textContent()).trim(), "Show the numbers");
   assert.equal(await details.locator("table tbody tr").count(), rows, `${name}: every row is in the table`);
 }
@@ -610,16 +610,40 @@ test("insights: the upset study shows, and every table is labelled", async (t) =
   await page.goto(server.base + "/insights/", { waitUntil: "networkidle" });
   const headings = await page.locator("h2").allTextContents();
   assert.deepEqual(headings, [
+    "How often the underdog wins",
+    "Short answers",
     "What flags an upset?",
-    "Is 40% really 40%?",
+    "Does the Upset Alert work?",
     "Anatomy of an upset",
-    "Watch list: ideas still being tested",
+    "Is 40% really 40%?",
     "Does the Line check's verdict beat the spread?",
+    "Watch list: ideas still being tested",
     "How much do injuries cost?",
     "Do hot and cold streaks matter?",
     "Does cohesion help?",
     "How often each signal picked the winner",
   ]);
+  // Every card has a short answer at the top of the page, in the same
+  // order, saying what the card itself says.
+  const answers = await page.locator(".answers li").evaluateAll((els) =>
+    els.map((li) => {
+      const card = document.querySelector(li.querySelector("a").getAttribute("href"));
+      return { link: li.querySelector("a").textContent, text: li.querySelector("span").textContent, heading: card?.querySelector("h2").textContent, answer: card?.querySelector(".answer").textContent };
+    }),
+  );
+  assert.deepEqual(answers.map((a) => a.link), headings.slice(2));
+  for (const a of answers) {
+    assert.equal(a.heading, a.link, "the link goes to its card");
+    assert.equal(a.text, a.answer, `${a.link}: the same answer in both places`);
+    assert.ok(a.text.length > 2 && !/undefined|NaN|null/.test(a.text), a.text);
+  }
+  // The page once said about 4,000 words before anything was opened.
+  const words = await page.evaluate(() => {
+    const face = document.querySelector("main").cloneNode(true);
+    face.querySelectorAll("details > :not(summary), svg").forEach((e) => e.remove());
+    return face.innerHTML.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length;
+  });
+  assert.ok(words <= 1300, `${words} words up front, over 1,300`);
   const tables = await page.locator("table").evaluateAll((ts) =>
     ts.map((t) => ({
       caption: t.querySelector("caption")?.textContent.trim() ?? "",
