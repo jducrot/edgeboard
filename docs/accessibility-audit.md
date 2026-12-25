@@ -220,6 +220,16 @@ Insights took the slate's look, with about 71% fewer words before anything is op
 - **1.1.1, 1.4.1:** the scoreboard's court lines and bar are decoration. Both rates are text.
 - **Charts:** the plain-English legends stay visible below each chart.
 
+## Addendum: Insights findings without charts (December 25, 2026)
+
+The three Insights charts and their legends were replaced, because the legends sat too far from the marks they explained. Every number now has its meaning beside it.
+
+- **1.1.1, 1.3.1:** the findings are headings and lists. The 100-square pictures are hidden from screen readers, because the number they show is the text under them.
+- **1.4.1, 1.4.11:** squares are filled or hollow, so nothing rests on color, at 3:1 or better in both schemes and visible in forced colors.
+- **1.4.10, axe:** clean in light and dark at 320px and 1280px, with every section closed and open, and no sideways page scroll.
+- **Nothing lost:** every table remains under "Show the numbers", now with likely ranges.
+- **Not covered:** the Review page still uses charts with legends.
+
 ## Limits of this audit
 
 - **Screen readers.** No screen reader (VoiceOver, NVDA, or JAWS) was run. Names, roles, states, and reading order were verified in the DOM and with axe. A manual pass with VoiceOver on the Mac and NVDA on the PC is recommended, focusing on the Line check flags, the charts' summaries and tables, the pick form, the board's stacked rows on a phone (VoiceOver on iOS especially), and the confidence buttons.

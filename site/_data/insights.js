@@ -4,8 +4,7 @@
 import { cohesionIndex, cohesionBacktest } from "../../lib/cohesion.mjs";
 import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR, ALERT_STATS } from "../../lib/predictors.mjs";
 import { upsetAnatomy } from "../../lib/anatomy.mjs";
-import { forestChart, forestSummary, stackChart, stackSummary, calibrationChart, calibrationSummary } from "../../lib/charts.mjs";
-import { forestLegend, stackLegend, calibrationLegend } from "../../lib/legends.mjs";
+import { COMBO_SINCE, COMBO_MIN } from "../../lib/watchlist.mjs";
 import * as V from "../../lib/insightview.mjs";
 
 function anatomySection() {
@@ -41,6 +40,11 @@ function anatomySection() {
 const pct = (n) => (n === null || n === undefined ? "–" : `${n.toFixed(1)}%`);
 const range = (lo, hi) => (lo === null || lo === undefined ? "–" : `${lo.toFixed(1)} to ${hi.toFixed(1)}%`);
 const count = (n) => n.toLocaleString("en-US");
+const signed = (n) => `${n > 0 ? "+" : ""}${n.toFixed(1)}`;
+/** The gap from the usual rate in points, with its likely range. */
+const gap = (t) => (t.diff == null ? "" : `. ${signed(t.diff)} points, likely ${signed(t.diffLow)} to ${signed(t.diffHigh)}`);
+const longDate = (ymd) =>
+  new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
 const seasonLabel = (season) => (season ? `${season - 1}-${String(season).slice(2)}` : null);
 // Below this many games, a season's result is shown with a warning.
 const SEASON_MIN = 30;
@@ -195,19 +199,13 @@ function trendSection(trend) {
   };
 }
 
-function alertSection(t) {
+function alertSection(t, stack) {
   if (!t) return null;
-  const since = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
-    new Date(`${t.since}T12:00:00Z`),
-  );
+  const since = longDate(t.since);
   return {
     answer: V.alertAnswer(t, ALERT_STATS),
-    tiles: [
-      t.all.games ? { label: "Past games", big: `${t.all.won} of ${t.all.games}`, small: `${pct(t.all.wonPct)}. Usual is ${pct(t.all.usualPct)}` } : null,
-      t.new.games
-        ? { label: "New games", big: `${t.new.won} of ${t.new.games}`, small: `${pct(t.new.wonPct)}. Usual is ${pct(t.new.usualPct)}` }
-        : { label: "New games", big: "None yet", small: `since ${since}` },
-    ].filter(Boolean),
+    note: V.alertNote(t, since),
+    picture: V.alertPicture(stack, ALERT_STATS),
     stats: ALERT_STATS,
     since,
     all: t.all.games ? `${pct(t.all.wonPct)} of ${count(t.all.games)} (usual ${pct(t.all.usualPct)})` : null,
@@ -220,16 +218,16 @@ function alertSection(t) {
 
 function calibrationSection(cal) {
   if (!cal) return null;
-  const range = { Low: "Low (under 25%)", Moderate: "Moderate (25 to 40%)", High: "High (40% or more)" };
+  const tierName = { Low: "Low (under 25%)", Moderate: "Moderate (25 to 40%)", High: "High (40% or more)" };
   // The research decides whether each tier sits on the line, so the chart
   // summary and this column always agree.
   const judge = (t) =>
     !t.games ? "No games yet" : t.fit === "on" ? "Matches, within chance" : t.fit === "above" ? "Upsets came more often than predicted" : "Upsets came less often than predicted";
   const tiers = cal.tiers.map((t) => ({
-    tier: range[t.tier],
+    tier: tierName[t.tier],
     games: count(t.games),
     predicted: t.games ? pct(t.predictedPct) : "–",
-    won: t.games ? pct(t.wonPct) : "–",
+    won: t.games ? `${pct(t.wonPct)} (likely ${range(t.wonLow, t.wonHigh)})` : "–",
     verdict: judge(t),
     current: !t.current.games
       ? "No games yet"
@@ -238,9 +236,7 @@ function calibrationSection(cal) {
   return {
     answer: V.calibrationAnswer(cal.tiers),
     games: count(cal.games),
-    chart: calibrationChart(cal.tiers),
-    chartSummary: calibrationSummary(cal.tiers),
-    legend: calibrationLegend(calibrationChart(cal.tiers)),
+    rows: V.calibrationRows(cal.tiers),
     tiers,
   };
 }
@@ -272,13 +268,22 @@ function lineTestSection(study) {
   };
 }
 
-function watchSection(watch) {
+function watchSection(watch, combos) {
   if (!watch?.signals?.length) return null;
   const covered = (t) => (t.atsGames ? `${pct(t.atsPct)} of ${count(t.atsGames)}` : "No games yet");
   const dogs = (u) => (u.games ? `${pct(u.wonPct)} of ${count(u.games)} (usual ${pct(u.usualPct)})` : "None yet");
   const ready = watch.signals.filter((s) => s.ready).length;
   return {
-    answer: V.watchAnswer(ready, watch.signals.length),
+    answer: V.watchAnswer(ready, watch.signals.length + combos.length),
+    comboSince: longDate(COMBO_SINCE),
+    comboMin: COMBO_MIN,
+    combos: combos.map((c) => ({
+      name: c.name,
+      backs: c.backs,
+      fresh: c.new.games ? `${count(c.new.won)} of ${count(c.new.games)} (usual ${pct(c.new.usualPct)})` : "None yet",
+      past: c.past.games ? `${count(c.past.won)} of ${count(c.past.games)}, ${pct(c.past.wonPct)} (usual ${pct(c.past.usualPct)})` : "None",
+      status: V.comboStatus(c.new, COMBO_MIN),
+    })),
     seasons: watch.seasons,
     rows: watch.signals.map((s) => ({
       name: s.name,
@@ -300,7 +305,7 @@ function upsetRow(s, total) {
     games: count(s.games),
     won: pct(s.wonPct),
     usual: pct(s.usualPct),
-    standing: s.standing,
+    standing: `${s.standing}${gap(s)}`,
     caught: `${count(s.won)} of ${count(total)}`,
     current: seasonDogs(s.current),
   };
@@ -323,6 +328,8 @@ function predictorSection(study) {
       tiles: study.bySpread.map((b) => ({ label: b.label, big: b.games ? `${Math.round(b.wonPct)}%` : "–", small: `of ${count(b.games)} games` })),
     },
     answer: V.upsetsAnswer(study.upsetSignals),
+    note: V.upsetsNote(study.upsetSignals),
+    groups: V.signalGroups(study.upsetSignals),
     lineCheckAnswer: V.lineCheckAnswer(study.lineCheck, BREAK_EVEN),
     lineCheckTiles: study.lineCheck.map((b, i) => ({
       label: ["Stats agree with the line", "Mildly disagree", "Strongly disagree"][i] ?? b.label,
@@ -353,7 +360,7 @@ function predictorSection(study) {
       games: count(b.games),
       won: pct(b.wonPct),
       usual: pct(b.usualPct),
-      standing: b.standing,
+      standing: b.games ? `${b.standing}${gap(b)}` : "–",
     })),
     winners: study.winners.map((s) => ({
       label: s.label,
@@ -364,17 +371,11 @@ function predictorSection(study) {
       ats: pct(s.atsPct),
       atsRange: range(s.atsLow, s.atsHigh),
     })),
-    watch: watchSection(study.watch),
+    watch: watchSection(study.watch, study.combos),
     injury: injurySection(study.injury),
     trend: trendSection(study.trend),
     lineTest: lineTestSection(study),
-    forest: forestChart(study.upsetSignals),
-    forestSummary: forestSummary(study.upsetSignals),
-    forestLegend: forestLegend(study.upsetSignals, forestChart(study.upsetSignals)),
-    stackChart: stackChart(study.stack),
-    stackSummary: stackSummary(study.stack),
-    stackLegend: stackLegend(stackChart(study.stack), study.statCount),
-    alert: alertSection(study.alertTest),
+    alert: alertSection(study.alertTest, study.stack),
     calibration: calibrationSection(study.calibration),
     lineCheckVerdict: lineCheckVerdict(study.lineCheck),
     lineCheck: study.lineCheck.map((b) => ({

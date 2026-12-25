@@ -269,20 +269,17 @@ down from about 4,000, and a test keeps it under 1,300.
   words ("Clearly more than usual", "More than usual, but could be
   chance", "About the usual rate"),
   and the Upset Alert has its own card with its record on all games and on
-  new games since it was added. Each has a chart, with its table under
-  "Show the numbers": a forest plot of every signal (a dot for how
-  many points above or below the usual upset rate its underdogs won, a
-  line for its likely range, a dashed mark at the usual rate, and a ring
-  for this season where it has 30 or more games), and a chart of how often
-  underdogs won by how many stats backed them, against the usual rate,
-  which shows the jump at 9.
+  new games since it was added. Neither needs a legend. The signals are
+  sorted into groups with a count: clearly help, might help but it could
+  be luck, and do not help. The Upset Alert is drawn as 100 games, with
+  the underdog's wins filled in, beside the usual rate at the same
+  spreads. The tables, with likely ranges, are under "Show the numbers".
 - **Is 40% really 40%?** Upset Potential's chances checked against what
   happened: for each game the chance is worked out only from earlier
   games, then grouped by the word the card would have shown, with a
-  plain verdict for each word and this season on its own. A calibration
-  chart leads: each word's predicted chance against how often the
-  underdog won, with likely ranges, a dashed "Perfect" diagonal, and rings
-  for this season. The table sits under "Show the numbers".
+  plain verdict for each word. It reads as sentences: what the card said
+  in 100, and how many times it happened. The table under "Show the
+  numbers" adds likely ranges and this season on its own.
 - **Anatomy of an upset.** What underdogs actually did in the games they
   won: how often they out-shot the favorite, rebounded and protected the
   ball better, how far their 3-point shooting ran above their own average
@@ -298,6 +295,10 @@ down from about 4,000, and a test keeps it under 1,300.
   the market in both seasons on its own: its cover rate's whole likely
   range above 50%, or its underdogs winning clearly more often than usual.
   Until then it is listed with plain words about where it stands.
+  Two stat combinations are tracked here too, the best for underdogs and
+  for favorites out of 767 pairs and trios tested on past games. The best
+  of that many looks good by luck, so they are judged only on games from
+  December 25, 2026, after 30 of them, and never show on the cards.
 - **Does the Line check's verdict beat the spread?** The side the stats
   leaned toward, against the spread, for each of the card's three
   verdicts, with this season's result beside it. A group whose whole
@@ -689,18 +690,16 @@ The tests cover:
   uses, the moneyline fallback, how a saved pick compares, and on Review
   the level that ran furthest ahead of the spread, only with 10 or more
   picks and a gap of 5 points or more.
-- The chart legends: every mark a chart draws is explained and nothing
-  else is, the ring only when one is drawn, the example uses the top row's
-  own numbers, and the wording avoids statistics jargon. In a real browser,
-  each legend sits below its chart as a named list whose symbols match the
-  chart's colors.
-- The Insights charts. The forest plot puts zero at the usual rate and
-  each dot inside its range, draws rings only at 30 games, and wraps long
-  labels. The stack chart places each dot in its range against the usual
-  bar. The calibration chart puts equal predictions and results on its
-  diagonal, at the right point between the tick labels. Each chart is
-  named by its visible summary, has its table under "Show the numbers",
-  and keeps its marks visible at 3:1 and in Windows High Contrast mode.
+- The chart legends on Review: every mark a chart draws is explained and
+  nothing else is, and the wording avoids statistics jargon. In a real
+  browser, each legend sits below its chart as a named list whose symbols
+  match the chart's colors.
+- The Insights findings: every signal lands in one group, the group its
+  numbers earned, and each group's count is right. The 100 squares match
+  the number under them, stay visible at 3:1 and in Windows High Contrast
+  mode, and differ by filled or hollow, not color. The page has no legend.
+- The stat combinations: every stat must favor the same team, games before
+  the start date never count as new, and none is judged under 30 games.
 - Streamlined cards: pregame stat tables sit inside "Full stats", no
   total is shown, flags run strongest first, and weak flags follow a
   "Weak:" label, with the grouping taken from the research.

@@ -4,7 +4,6 @@ permalink: "/insights/"
 title: "Insights"
 navCurrent: insights
 ---
-{% from "chart-legend.njk" import chartLegend %}
 {% macro tiles(list) -%}
 <dl class="tiles">
     {%- for t in list %}
@@ -47,7 +46,7 @@ navCurrent: insights
   <ul role="list">
     <li><a href="#upsets">What flags an upset?</a><span>{{ p.answer }}</span></li>
     {% if p.alert %}
-    <li><a href="#alert">Does the Upset Alert work?</a><span>{{ p.alert.answer }}</span></li>
+    <li><a href="#alert">Does the Upset Alert work?</a><span>{{ p.alert.answer }}</span>{% if p.alert.note %}<span>{{ p.alert.note }}</span>{% endif %}</li>
     {% endif %}
     {% if a %}
     <li><a href="#anatomy">Anatomy of an upset</a><span>{{ a.answer }}</span></li>
@@ -78,34 +77,21 @@ navCurrent: insights
 <section aria-labelledby="upsets-heading" class="card insight" id="upsets">
   <h2 id="upsets-heading">What flags an upset?</h2>
   <p class="answer">{{ p.answer }}</p>
-  {% if p.forest %}
-  {% set fc = p.forest %}
-  <figure class="chart">
-    <figcaption id="forest-chart-summary">{{ p.forestSummary }}</figcaption>
-    <svg class="chart-svg forest-chart" role="img" aria-labelledby="forest-chart-summary" viewBox="0 0 {{ fc.width }} {{ fc.height }}" focusable="false">
-      <g aria-hidden="true">
-        <text class="chart-label" x="{{ fc.zero }}" y="{{ fc.top - 4 }}" text-anchor="middle">Usual rate</text>
-        {%- for r in fc.rows %}
-        {%- for l in r.lines %}
-        <text class="chart-label" x="{{ fc.left }}" y="{{ l.y }}">{{ l.text }}</text>
-        {%- endfor %}
-        <line class="chart-reference" x1="{{ fc.zero }}" x2="{{ fc.zero }}" y1="{{ r.markY - 6 }}" y2="{{ r.markY + 6 }}"/>
-        <line class="chart-range" x1="{{ r.low }}" x2="{{ r.high }}" y1="{{ r.markY }}" y2="{{ r.markY }}"/>
-        <line class="chart-range" x1="{{ r.low }}" x2="{{ r.low }}" y1="{{ r.markY - 4 }}" y2="{{ r.markY + 4 }}"/>
-        <line class="chart-range" x1="{{ r.high }}" x2="{{ r.high }}" y1="{{ r.markY - 4 }}" y2="{{ r.markY + 4 }}"/>
-        <circle class="chart-dot" cx="{{ r.x }}" cy="{{ r.markY }}" r="4.5"/>
-        {% if r.ring !== null %}<circle class="chart-ring" cx="{{ r.ring }}" cy="{{ r.markY }}" r="6.5"/>{% endif %}
-        {%- endfor %}
-        <line class="chart-grid" x1="{{ fc.left }}" x2="{{ fc.right }}" y1="{{ fc.axisY }}" y2="{{ fc.axisY }}"/>
-        {%- for t in fc.ticks %}
-        <text class="chart-label" x="{{ t.x }}" y="{{ fc.tickY }}" text-anchor="middle">{{ t.label }}</text>
-        {%- endfor %}
-        <text class="chart-label" x="{{ (fc.left + fc.right) / 2 }}" y="{{ fc.titleY }}" text-anchor="middle">Points above or below the usual upset rate</text>
-      </g>
-    </svg>
-    {{ chartLegend("forest-chart", p.forestLegend) }}
-  </figure>
-  {% endif %}
+  {% if p.note %}<p class="note">{{ p.note }}</p>{% endif %}
+  {%- for g in p.groups %}
+  <div class="verdict">
+    <h3><span class="verdict-count">{{ g.count }}</span> {{ g.title }}</h3>
+    {% if g.rows.length %}
+    <ul role="list">
+      {%- for r in g.rows %}
+      <li>{{ r.label }}{% if r.more %} <strong>{{ r.more }}</strong>{% endif %}</li>
+      {%- endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">None yet.</p>
+    {% endif %}
+  </div>
+  {%- endfor %}
   <div class="disclosures">
     <details class="more chart-data">
       <summary>Show the numbers</summary>
@@ -152,7 +138,7 @@ navCurrent: insights
     <li><strong>Find the underdog and the spread.</strong> If a card says "CLE by 3.5" under its win chances, DAL is the underdog, and underdogs at 3.5 points usually win about {{ p.usualAt35 }} of the time. That is the number a signal has to beat.</li>
     {% if p.record %}<li><strong>Look for stats that back the underdog.</strong> Say the Record row, under Full stats, shows DAL with the better record. That is "Better record this season" backing the underdog. Past underdogs in that spot won {{ p.record.won }} of {{ p.record.games }} games, against {{ p.record.usual }} usual at their spreads ({{ p.record.standing | lower }}).</li>{% endif %}
     <li><strong>Read "Stats vs the line."</strong> If that number names DAL, the stats back the underdog, and past underdogs in that spot won {{ p.lineCheckDog.won }} of {{ p.lineCheckDog.games }}, against {{ p.lineCheckDog.usual }} usual. If it names CLE, the underdog won only {{ p.lineCheckFavorite.won }}. Cards repeat this history under "Why the stats lean", unless they show an Upset Alert.</li>
-    <li><strong>Count the stats backing the underdog.</strong> The Upset Alert chart shows how often underdogs won depending on how many of the card's {{ p.statCount }} stats backed them. The list of those stats is under "How to read the numbers".</li>
+    <li><strong>Count the stats backing the underdog.</strong> The table under "Does the Upset Alert work?" shows how often underdogs won depending on how many of the card's {{ p.statCount }} stats backed them. The list of those stats is under "How to read the numbers".</li>
   </ul>
     </details>
     <details class="more">
@@ -179,34 +165,22 @@ navCurrent: insights
 <section aria-labelledby="alert-heading" class="card insight" id="alert">
   <h2 id="alert-heading">Does the Upset Alert work?</h2>
   <p class="answer">{{ p.alert.answer }}</p>
-  {{ tiles(p.alert.tiles) }}
-  {% if p.stackChart %}
-  {% set sc = p.stackChart %}
-  <figure class="chart">
-    <figcaption id="stack-chart-summary">{{ p.stackSummary }}</figcaption>
-    <svg class="chart-svg stack-chart" role="img" aria-labelledby="stack-chart-summary" viewBox="0 0 {{ sc.width }} {{ sc.height }}" focusable="false">
-      <g aria-hidden="true">
-        {%- for g in sc.grid %}
-        <line class="chart-grid" x1="{{ sc.left }}" x2="{{ sc.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
-        <text class="chart-label" x="{{ sc.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>
-        {%- endfor %}
-        {%- for c in sc.cols %}
-        {% if c.has %}
-        <line class="chart-usual" x1="{{ c.usualLeft }}" x2="{{ c.usualRight }}" y1="{{ c.usualY }}" y2="{{ c.usualY }}"/>
-        <line class="chart-range" x1="{{ c.x }}" x2="{{ c.x }}" y1="{{ c.high }}" y2="{{ c.low }}"/>
-        <line class="chart-range" x1="{{ c.x - 4 }}" x2="{{ c.x + 4 }}" y1="{{ c.high }}" y2="{{ c.high }}"/>
-        <line class="chart-range" x1="{{ c.x - 4 }}" x2="{{ c.x + 4 }}" y1="{{ c.low }}" y2="{{ c.low }}"/>
-        <circle class="chart-dot" cx="{{ c.x }}" cy="{{ c.y }}" r="5"/>
-        {% endif %}
-        <text class="chart-label" x="{{ c.x }}" y="{{ sc.labelY }}" text-anchor="middle">{{ c.label }}</text>
-        <text class="chart-value" x="{{ c.x }}" y="{{ sc.valueY }}" text-anchor="middle">{{ c.value }}</text>
-        <text class="chart-label" x="{{ c.x }}" y="{{ sc.usualLabelY }}" text-anchor="middle">{{ c.usual }}</text>
-        {%- endfor %}
-        <text class="chart-label" x="{{ (sc.left + sc.right) / 2 }}" y="{{ sc.titleY }}" text-anchor="middle">Stats backing the underdog</text>
-      </g>
-    </svg>
-    {{ chartLegend("stack-chart", p.stackLegend) }}
-  </figure>
+  {% if p.alert.note %}<p class="note">{{ p.alert.note }}</p>{% endif %}
+  {% if p.alert.picture %}
+  {# The squares are a picture of the number under them, so they are hidden
+     from screen readers. Filled or hollow, never color alone. #}
+  <h3>Underdog wins in every 100 games</h3>
+  <div class="hundreds">
+    {%- for s in p.alert.picture.sides %}
+    <div>
+      <svg class="hundred" viewBox="0 0 110 110" aria-hidden="true" focusable="false">
+        {%- for q in s.squares %}<rect class="{{ "square-won" if q.won else "square-lost" }}" x="{{ q.x }}" y="{{ q.y }}" width="8.5" height="8.5" rx="1.5"/>{% endfor -%}
+      </svg>
+      <p><span class="hundred-count">{{ s.count }}</span> of 100 {{ s.text }}</p>
+    </div>
+    {%- endfor %}
+  </div>
+  {% if p.alert.picture.below %}<p class="note">{{ p.alert.picture.below }}</p>{% endif %}
   {% endif %}
   <div class="disclosures">
     <details class="more chart-data">
@@ -244,8 +218,6 @@ navCurrent: insights
   </div>
 </section>
 {% endif %}
-</div>
-<div class="insight-col">
 {% if a %}
 <section aria-labelledby="anatomy-heading" class="card insight" id="anatomy">
   <h2 id="anatomy-heading">Anatomy of an upset</h2>
@@ -295,33 +267,13 @@ navCurrent: insights
 <section aria-labelledby="calibration-heading" class="card insight" id="calibration">
   <h2 id="calibration-heading">Is 40% really 40%?</h2>
   <p class="answer">{{ cal.answer }}</p>
-  {% if cal.chart %}
-  {% set cc = cal.chart %}
-  <figure class="chart">
-    <figcaption id="calibration-chart-summary">{{ cal.chartSummary }}</figcaption>
-    <svg class="chart-svg calibration-chart" role="img" aria-labelledby="calibration-chart-summary" viewBox="0 0 {{ cc.width }} {{ cc.height }}" focusable="false">
-      <g aria-hidden="true">
-        {%- for t in cc.ticks %}
-        <line class="chart-grid" x1="{{ cc.left }}" x2="{{ cc.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
-        <text class="chart-label" x="{{ cc.left - 6 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
-        <text class="chart-label" x="{{ t.x }}" y="{{ cc.axisY + 16 }}" text-anchor="middle">{{ t.label }}</text>
-        {%- endfor %}
-        <line class="chart-reference" x1="{{ cc.diagonal.x1 }}" y1="{{ cc.diagonal.y1 }}" x2="{{ cc.diagonal.x2 }}" y2="{{ cc.diagonal.y2 }}"/>
-        <text class="chart-label" x="{{ cc.perfect.x }}" y="{{ cc.perfect.y }}" transform="rotate(-45 {{ cc.perfect.x }} {{ cc.perfect.y }})">Perfect</text>
-        {%- for d in cc.dots %}
-        <line class="chart-range" x1="{{ d.x }}" x2="{{ d.x }}" y1="{{ d.high }}" y2="{{ d.low }}"/>
-        <line class="chart-range" x1="{{ d.capLeft }}" x2="{{ d.capRight }}" y1="{{ d.high }}" y2="{{ d.high }}"/>
-        <line class="chart-range" x1="{{ d.capLeft }}" x2="{{ d.capRight }}" y1="{{ d.low }}" y2="{{ d.low }}"/>
-        <circle class="chart-dot" cx="{{ d.x }}" cy="{{ d.y }}" r="5"/>
-        {% if d.ring %}<circle class="chart-ring" cx="{{ d.ring.x }}" cy="{{ d.ring.y }}" r="7"/>{% endif %}
-        <text class="chart-value" x="{{ d.labelX }}" y="{{ d.y + 4 }}" text-anchor="{{ d.anchor }}">{{ d.label }}</text>
-        {%- endfor %}
-        <text class="chart-label" x="{{ (cc.left + cc.right) / 2 }}" y="{{ cc.xTitleY }}" text-anchor="middle">Predicted chance</text>
-        <text class="chart-label" x="{{ cc.yTitleX }}" y="{{ cc.yTitleY }}" text-anchor="middle" transform="rotate(-90 {{ cc.yTitleX }} {{ cc.yTitleY }})">Underdog won</text>
-      </g>
-    </svg>
-    {{ chartLegend("calibration-chart", cal.legend) }}
-  </figure>
+  {% if cal.rows.length %}
+  <p class="note">For each word on the card: the chance it gave the underdog, then how often underdogs won.</p>
+  <ul class="said" role="list">
+    {%- for t in cal.rows %}
+    <li><strong>{{ t.tier }}</strong> <span>The card said about <b>{{ t.said }}</b> in 100. It happened <b>{{ t.won }}</b> times in 100.</span> <span class="said-verdict">{{ t.verdict }}</span></li>
+    {%- endfor %}
+  </ul>
   {% endif %}
   <div class="disclosures">
     <details class="more chart-data">
@@ -362,6 +314,8 @@ navCurrent: insights
   </div>
 </section>
 {% endif %}
+</div>
+<div class="insight-col">
 <section aria-labelledby="linecheck-heading" class="card insight" id="linecheck">
   <h2 id="linecheck-heading">Does the Line check's verdict beat the spread?</h2>
   <p class="answer">{{ p.lineCheckAnswer }}</p>
@@ -443,6 +397,21 @@ navCurrent: insights
 <section aria-labelledby="watch-heading" class="card insight" id="watch">
   <h2 id="watch-heading">Watch list: ideas still being tested</h2>
   <p class="answer">{{ p.watch.answer }}</p>
+  {% if p.watch.combos.length %}
+  <h3>Stat combinations, on new games only</h3>
+  <p class="note">Counted from {{ p.watch.comboSince }}. A reason to look closer, not a reason to pick.</p>
+  <ul class="combos" role="list">
+    {%- for w in p.watch.combos %}
+    <li><strong>For the {{ w.backs }}:</strong> {{ w.name }}.
+      <dl>
+        <div><dt>New games won</dt><dd>{{ w.fresh }}</dd></div>
+        <div><dt>Past games won</dt><dd>{{ w.past }}</dd></div>
+        <div><dt>Where it stands</dt><dd>{{ w.status }}</dd></div>
+      </dl>
+    </li>
+    {%- endfor %}
+  </ul>
+  {% endif %}
   <div class="disclosures">
     <details class="more">
       <summary>See every idea</summary>
@@ -478,6 +447,7 @@ navCurrent: insights
       <summary>How an idea earns a place</summary>
   <p>Popular betting ideas, tested the same way as everything above but kept off the game cards until they earn a place. One earns it only by beating the market on its own in both {{ p.watch.seasons[0] }} and {{ p.watch.seasons[1] }}: either its cover rate's whole likely range sits above 50%, or its underdogs won clearly more often than usual at their spreads. It then appears as a flag in the Line check, not counted with the 13 stats.</p>
   <p>A game counts once both teams have played 10 games that season, so the current season fills in as it goes.</p>
+  <p><strong>The two stat combinations</strong> were the best of 767 pairs and trios tested on past games: 312 for underdogs and 455 for favorites. The best of that many looks good by luck alone, so their past record is not proof. Every stat in the combination has to favor the same team. They are judged only on games from {{ p.watch.comboSince }}, and only after {{ p.watch.comboMin }} of them. Until then they stay off the cards.</p>
     </details>
   </div>
 </section>

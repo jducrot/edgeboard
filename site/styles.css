@@ -516,40 +516,9 @@ a {
   }
 }
 
-/* The newer charts: dots with likely-range lines, reference lines, and
-   rings for this season. Marks use the chart color (3:1 or better on the
-   card in both schemes), reference lines the text color, dashed. Meaning
-   never rests on color: a filled dot and a hollow ring differ in shape,
-   and the three learning-curve lines are solid, dashed, and dotted, each
-   labelled at its end. */
-.chart-dot {
-  fill: var(--chart-bar);
-}
-
-.chart-ring {
-  fill: none;
-  stroke: var(--chart-bar);
-  stroke-width: 2;
-}
-
-.chart-range {
-  fill: none;
-  stroke: var(--chart-bar);
-  stroke-width: 2;
-}
-
-.chart-usual {
-  stroke: var(--text);
-  stroke-width: 3;
-}
-
-.chart-reference {
-  fill: none;
-  stroke: var(--text);
-  stroke-width: 1.5;
-  stroke-dasharray: 6 4;
-}
-
+/* Marks use the chart color (3:1 or better on the card in both schemes).
+   Meaning never rests on color: the three learning-curve lines are solid,
+   dashed, and dotted, each labelled at its end. */
 /* A likely-range line drawn over a bar: text color on a halo of the card
    color, so it shows on the bar and on the card alike. */
 .chart-range-halo {
@@ -630,18 +599,10 @@ a {
     stroke: Highlight;
   }
 
-  .chart-dot {
-    fill: CanvasText;
-  }
-
-  .chart-ring,
-  .chart-range,
   .chart-line-you {
     stroke: CanvasText;
   }
 
-  .chart-usual,
-  .chart-reference,
   .chart-line-market,
   .chart-line-stats,
   .chart-range-on-bar {
@@ -1455,7 +1416,7 @@ li.changed {
    it quiet: numbers set in the display face, parted by thin rules. */
 h1,
 .board h2,
-.insight h2 {
+.insight .answer {
   font-family: var(--display);
   font-weight: 800;
   line-height: 1.05;
@@ -1466,8 +1427,7 @@ h1 {
   margin-block: 0.25rem 0;
 }
 
-.board h2,
-.insight h2 {
+.board h2 {
   font-size: 1.75rem;
 }
 
@@ -1735,11 +1695,137 @@ dl.tiles {
   border-radius: 10px;
 }
 
+/* The question is quiet and the takeaway is the headline. */
+.insight h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .insight .answer {
   margin: 0.375rem 0 0;
+  font-size: 1.625rem;
+  line-height: 1.1;
+}
+
+.insight .note {
+  margin: 0.5rem 0 0;
+}
+
+.insight h3 {
+  margin: 1rem 0 0;
   font-size: 1.0625rem;
+}
+
+/* Signals sorted by what they have shown: the group is the finding. */
+.verdict {
+  margin-top: 1rem;
+  border-top: 3px solid var(--border-strong);
+}
+
+.insight .verdict h3 {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin: 0.375rem 0 0;
+}
+
+.verdict-count,
+.hundred-count {
+  font-family: var(--display);
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.insight .verdict p {
+  margin: 0.25rem 0 0;
+}
+
+.verdict ul,
+.said,
+.combos {
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.verdict li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  padding-block: 0.375rem;
+  border-top: 1px solid var(--border);
+}
+
+/* One hundred games: filled squares are underdog wins. */
+.hundreds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.hundred {
+  display: block;
+  width: 100%;
+  max-width: 13rem;
+}
+
+.insight .hundreds p {
+  margin: 0.375rem 0 0;
+}
+
+.square-won {
+  fill: var(--chart-bar);
+}
+
+.square-lost {
+  fill: none;
+  stroke: var(--border-strong);
+}
+
+.said li,
+.combos > li {
+  padding-block: 0.625rem;
+  border-top: 1px solid var(--border);
+}
+
+.said li {
+  display: grid;
+  gap: 0.125rem 1rem;
+}
+
+@media (min-width: 40em) {
+  .said li {
+    grid-template-columns: 5.5rem minmax(0, 1fr) 6rem;
+  }
+}
+
+.said-verdict {
+  color: var(--muted);
+}
+
+.combos dl {
+  margin: 0.375rem 0 0;
+}
+
+.combos dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.combos dt {
+  min-width: 8.5rem;
+  color: var(--muted);
+}
+
+.combos dd {
+  margin: 0;
   font-weight: 600;
-  line-height: 1.4;
 }
 
 .insight .tiles-lead {
@@ -1785,6 +1871,14 @@ dl.tiles {
 }
 
 @media (forced-colors: active) {
+  .square-won {
+    fill: CanvasText;
+  }
+
+  .square-lost {
+    stroke: CanvasText;
+  }
+
   .win-fav {
     fill: CanvasText;
   }

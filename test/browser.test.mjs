@@ -473,31 +473,43 @@ async function checkMarks(page, cardSelector, marks, scheme) {
   }
 }
 
-test("insights charts: upset signals, stats backing the underdog, and calibration, each named and readable", async (t) => {
+test("insights: the findings need no legend, and the squares match their number", async (t) => {
   if (!sandbox.hasHistory) return t.skip("no lineup history on this computer to copy");
   for (const scheme of ["light", "dark"]) {
     const page = await browser.newPage({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
     await page.goto(server.base + "/insights/", { waitUntil: "networkidle" });
-    await checkChart(page, "svg.forest-chart", "Upset signals chart", await page.locator("svg.forest-chart circle.chart-dot").count());
-    await checkChart(page, "svg.stack-chart", "Stats backing the underdog chart", 5);
-    await checkChart(page, "svg.calibration-chart", "Calibration chart", 3);
-    await checkMarks(page, "section[aria-labelledby=upsets-heading]", [
-      [".forest-chart .chart-dot", "fill"],
-      [".forest-chart .chart-range", "stroke"],
-      [".forest-chart .chart-reference", "stroke"],
-      [".stack-chart .chart-usual", "stroke"],
-    ], scheme);
-    await checkMarks(page, "section[aria-labelledby=calibration-heading]", [
-      [".calibration-chart .chart-dot", "fill"],
-      [".calibration-chart .chart-reference", "stroke"],
-    ], scheme);
+    assert.equal(await page.locator(".chart-legend").count(), 0, "nothing on this page needs a legend");
+    // Every signal in the table is in exactly one group, and each group's
+    // count is the number of signals listed under it.
+    const groups = await page.locator("#upsets .verdict").evaluateAll((els) =>
+      els.map((g) => ({ count: Number(g.querySelector(".verdict-count").textContent), rows: g.querySelectorAll("li").length })),
+    );
+    for (const g of groups) assert.equal(g.count, g.rows);
+    assert.equal(groups.reduce((n, g) => n + g.rows, 0), await page.locator("#upsets .chart-data tbody tr").count());
+    const sides = await page.locator(".hundreds > div").evaluateAll((els) =>
+      els.map((d) => ({ hidden: d.querySelector("svg").getAttribute("aria-hidden"), filled: d.querySelectorAll(".square-won").length, all: d.querySelectorAll("rect").length, said: Number(d.querySelector(".hundred-count").textContent) })),
+    );
+    assert.equal(sides.length, 2);
+    for (const s of sides) {
+      assert.equal(s.hidden, "true", "the number is the text, the squares are its picture");
+      assert.equal(s.all, 100);
+      assert.equal(s.filled, s.said);
+    }
+    assert.equal(await page.locator("#calibration .said li").count(), 3);
+    assert.equal(await page.locator("#watch .combos > li").count(), 2);
+    for (const id of ["upsets", "alert", "calibration"]) {
+      assert.ok((await page.locator(`#${id} .chart-data tbody tr`).count()) >= 3, `${id}: the full table is still there`);
+    }
+    await checkMarks(page, "#alert", [[".square-won", "fill"], [".square-lost", "stroke"]], scheme);
     await page.close();
   }
   const forced = await browser.newPage({ forcedColors: "active" });
   await forced.goto(server.base + "/insights/", { waitUntil: "networkidle" });
-  for (const sel of [".forest-chart .chart-dot", ".stack-chart .chart-dot", ".calibration-chart .chart-dot"]) {
-    assert.notEqual(await forced.locator(sel).first().evaluate((el) => getComputedStyle(el).fill), "none", `${sel} stays visible in forced colors`);
-  }
+  const paint = (sel) => forced.locator(sel).first().evaluate((el) => [getComputedStyle(el).fill, getComputedStyle(el).stroke]);
+  const [won, lost] = [await paint(".square-won"), await paint(".square-lost")];
+  assert.notEqual(won[0], "none");
+  assert.equal(lost[0], "none", "filled or hollow tells them apart without color");
+  assert.notEqual(lost[1], "none");
   await forced.close();
 });
 

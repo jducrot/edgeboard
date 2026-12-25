@@ -667,6 +667,39 @@ test("watch list: an idea reaches the cards only by beating the market in both s
   assert.equal(WL.watchStatus(upsets, season(50, 300, 2.2, 10)).ready, false, "too few underdog games");
 });
 
+test("watch list: a combination needs every stat on its side, and only new games judge it", async () => {
+  const A = await import("../lib/insightview.mjs");
+  const [dog, fav] = WL.COMBOS;
+  const team = (good) => ({ seasonWinPct: good ? 0.7 : 0.4, missingRegulars: good ? 0 : 2, stats: { ortg: good ? 118 : 110, drtg: good ? 108 : 115, efgMargin: good ? 3 : -3, trbPct: good ? 52 : 48 } });
+  // homeLine 4: the home team is favored.
+  const row = (awayGood, etDay, homeMargin, homeLine = 4) => ({ away: team(awayGood), home: team(!awayGood), homeLine, homeMargin, etDay, season: 2027 });
+  assert.equal(WL.comboSide(dog, row(true, "", 1)), "away");
+  assert.equal(WL.comboSide(fav, row(true, "", 1)), null, "the stats back the underdog, not the favorite");
+  assert.equal(WL.comboSide(fav, row(false, "", 1)), "home");
+  assert.equal(WL.comboSide(dog, row(true, "", 1, 0)), null, "no favorite, no combination");
+  const split = row(true, "", 1);
+  split.away.stats.drtg = 120;
+  assert.equal(WL.comboSide(dog, split), null, "two of three stats is not enough");
+
+  const day = WL.COMBO_SINCE;
+  const rows = [
+    row(true, "2026-12-24", -5), row(true, "2026-12-24", 5), // before: the underdog won one of two
+    row(true, day, -5), // from the first day: the underdog won
+    row(false, "2026-12-24", 5), row(false, day, 5), row(false, day, -5), // the favorite
+  ];
+  const [d, f] = WL.evaluateCombos(rows);
+  assert.deepEqual([d.past.won, d.past.games, d.new.won, d.new.games], [1, 2, 1, 1], "the first day counts as new");
+  assert.deepEqual([f.past.won, f.past.games, f.new.won, f.new.games], [1, 1, 1, 2], "favorite wins, not upsets");
+  assert.ok(f.new.usualPct > 0 && f.new.usualPct < 100);
+  assert.equal(f.new.wonPct, 50);
+
+  const at = (games, standing) => A.comboStatus({ games, standing }, WL.COMBO_MIN);
+  assert.equal(at(0), "No new games yet");
+  assert.equal(at(29, "Clearly more than usual"), "Too few new games to tell");
+  assert.equal(at(30, "Clearly more than usual"), "Clearly beating the usual rate");
+  assert.equal(at(30, "About the usual rate"), "No clear edge on new games");
+});
+
 test("watch list: card flags appear only for ideas that earned them, on the side they back", () => {
   const sig = (key, ready) => ({
     key, ready, flag: key, name: key,
@@ -1300,56 +1333,6 @@ test("charts: confidence bars carry likely ranges that contain them", async () =
   assert.match(C.confidenceSummary([{ confidence: 3, games: 4, right: 3, pct: 75 }]), /likely range, which is wide below 10 picks/);
 });
 
-test("charts: the forest plot puts zero at the usual rate, ranges around dots, rings only at 30 games", async () => {
-  const C = await import("../lib/charts.mjs");
-  const sig = (label, diff, half, current = null) => ({ label, games: 200, diff, diffLow: diff - half, diffHigh: diff + half, current });
-  const signals = [
-    sig("Short", 2, 6, { games: 40, diff: 8 }),
-    sig("A much longer signal label that cannot fit on one line at this width", -1, 4, { games: 12, diff: 3 }),
-    sig("Clear", 9, 5),
-  ];
-  const c = C.forestChart(signals);
-  assert.deepEqual(c.rows.map((r) => r.lines[0].text.split(" (")[0]), ["Clear", "Short", "A much longer signal label that"]);
-  assert.ok(c.rows[2].lines.length > 1, "a long label wraps");
-  assert.ok(c.rows.every((r) => r.lines.every((l) => l.text.length <= 34)), "every line short enough for wider spacing at 320px");
-  assert.equal(c.rows[2].lines.map((l) => l.text).join(" "), "A much longer signal label that cannot fit on one line at this width (-1.0)", "nothing lost in the wrap");
-  const tick = (label) => c.ticks.find((t) => t.label === label).x;
-  assert.equal(c.zero, tick("0"), "the usual-rate line sits at the 0 tick");
-  assert.ok(Math.abs(tick("+5") - tick("0") - (tick("0") - tick("-5"))) < 0.2, "an even scale on both sides of zero");
-  for (const r of c.rows) assert.ok(r.low < r.x && r.x < r.high, "each dot inside its range");
-  assert.notEqual(c.rows[1].ring, null, "40 games this season: a ring");
-  assert.equal(c.rows[2].ring, null, "12 games: no ring");
-  assert.match(C.forestSummary(signals), /^Upset signals chart: "Clear" \(\+9\.0 points\) clears the usual upset rate\. Every other signal's range includes it\./);
-  assert.match(C.forestSummary(signals.slice(0, 2)), /^Upset signals chart: every signal's likely range includes the usual upset rate/);
-});
-
-test("charts: the stack chart and the calibration chart place dots, ranges, and the line where the numbers say", async () => {
-  const C = await import("../lib/charts.mjs");
-  const band = (label, wonPct, usualPct, diffLow) => ({ label, games: 60, wonPct, wonLow: wonPct - 10, wonHigh: wonPct + 10, usualPct, diffLow });
-  const bands = [band("None", 16, 20, -9), band("1 to 3", 28, 29, -4), band("4 to 6", 37, 37, -5), band("7 to 8", 40, 41, -8), band("9 or more", 65, 45, 8)];
-  const s = C.stackChart(bands);
-  for (const col of s.cols) assert.ok(col.high < col.y && col.y < col.low, "each dot inside its range");
-  assert.ok(s.cols[4].usualY > s.cols[4].y, "at 9 or more the dot sits above the usual bar");
-  assert.equal(
-    C.stackSummary(bands),
-    "Stats backing the underdog chart: with 9 or more stats behind it, the underdog won 65% of 60 games, against 45% usual, clearly above the usual rate. At every other count the range includes the usual rate.",
-  );
-  const tier = (t, p, w, fit, current = { games: 0 }) => ({ tier: t, games: 300, predictedPct: p, wonPct: w, wonLow: w - 5, wonHigh: w + 5, fit, current });
-  const tiers = [tier("Low", 16, 16, "on", { games: 35, predictedPct: 16, wonPct: 23 }), tier("Moderate", 32, 26, "below"), tier("High", 47, 45, "on")];
-  const c = C.calibrationChart(tiers);
-  const low = c.dots[0];
-  // On the diagonal: predicted equals won, so the dot lies on the dashed line.
-  const t = (low.x - c.diagonal.x1) / (c.diagonal.x2 - c.diagonal.x1);
-  assert.ok(Math.abs(c.diagonal.y1 + t * (c.diagonal.y2 - c.diagonal.y1) - low.y) < 0.2, "16% predicted, 16% won: on the line");
-  assert.ok(c.dots[1].y > c.diagonal.y1 + ((c.dots[1].x - c.diagonal.x1) / (c.diagonal.x2 - c.diagonal.x1)) * (c.diagonal.y2 - c.diagonal.y1), "Moderate sits below the line");
-  const tick = (p) => c.ticks.find((t) => t.p === p);
-  assert.ok(Math.abs((low.x - tick(0).x) / (tick(20).x - tick(0).x) - 16 / 20) < 0.01, "16% predicted sits 16/20 of the way to the 20% tick");
-  assert.ok(Math.abs((c.dots[1].y - tick(0).y) / (tick(20).y - tick(0).y) - 26 / 20) < 0.01, "26% won sits at 26% on the up axis");
-  assert.notEqual(c.dots[0].ring, null);
-  assert.equal(c.dots[1].ring, null, "no ring without 30 games");
-  assert.equal(C.calibrationSummary(tiers), "Calibration chart: Low and High sit on the line, within chance. Moderate sits below it: predicted 32%, won 26%.");
-});
-
 /* ----------------------- the slate's answer-first view ----------------------- */
 
 const V = await import("../lib/slateview.mjs");
@@ -1468,28 +1451,16 @@ test("chart legends: every mark a chart draws is explained, and nothing that is 
   const pages = (await Promise.all(["insights.njk", "review.njk"].map((f) => fs.readFile(new URL(f, root), "utf8")))).join("\n");
   const macro = await fs.readFile(new URL("_includes/chart-legend.njk", root), "utf8");
 
-  const signal = (label, diff, current) => ({ label, games: 200, wonPct: 40 + diff, usualPct: 40, diff, diffLow: diff - 6, diffHigh: diff + 6, current });
-  const season = { games: 40, diff: 1 };
-  const few = { games: 5, diff: 1 };
-  const band = (label) => ({ label, games: 60, wonPct: 40, wonLow: 30, wonHigh: 50, usualPct: 38, diffLow: -8 });
-  const tier = (name, p, current) => ({ tier: name, games: 100, predictedPct: p, wonPct: p, wonLow: p - 5, wonHigh: p + 5, fit: "on", current });
   const series = Array.from({ length: 20 }, (_, i) => ({ you: i % 3 > 0, market: i % 4 > 0, stats: i % 5 > 0, withMarket: true, date: "2026-12-01" }));
   const levels = [1, 2, 3, 4, 5].map((c) => ({ confidence: c, games: 10, right: 6, pct: 60 }));
 
-  const signals = [signal("Rested", 1.5, few), signal("Better record", 5.2, season)];
-  const forest = L.forestLegend(signals, C.forestChart(signals));
-  const calibration = L.calibrationLegend(C.calibrationChart([tier("Low", 16, { games: 40, predictedPct: 16, wonPct: 20 }), tier("High", 45, few)]));
   const legends = {
-    "forest-chart": forest,
-    "stack-chart": L.stackLegend(C.stackChart([band("None"), band("9 or more")]), 13),
-    "calibration-chart": calibration,
     "learning-chart": L.learningLegend(C.learningChart(series, "wide"), C.LEARN_START),
     "confidence-chart": L.confidenceLegend(C.confidenceChart(levels)),
   };
   // Which drawing classes each legend symbol accounts for.
   const covers = {
-    dot: ["dot"], ring: ["ring"], "range-across": ["range"], "range-up": ["range"],
-    "reference-up": ["reference"], "reference-diagonal": ["reference"], usual: ["usual"], bar: ["bar"],
+    bar: ["bar"],
     "bar-range": ["range-halo", "range-on-bar"], promise: ["promise"],
     "line-you": ["line-you"], "line-market": ["line-market"], "line-stats": ["line-stats"], band: ["band"],
   };
@@ -1508,15 +1479,49 @@ test("chart legends: every mark a chart draws is explained, and nothing that is 
     assert.doesNotMatch(JSON.stringify(legend), /confidence interval|95%|calibrat|regress|statistical|percentile|undefined|NaN/i, `${name}: plain English`);
     assert.ok(pages.includes(`chartLegend("${name}"`), `${name}: the page shows its legend`);
   }
-  // The example is the top row, with its own numbers.
-  assert.deepEqual(forest.notes, ['Example: "Better record" is at +5.2. Underdogs with that stat on their side won 45.2% of their games, against 40.0% usual.']);
-  assert.match(legends["stack-chart"].about, /the card's 13 stats/);
   assert.match(legends["learning-chart"].notes[0], /starts at pick 10,.* The scale starts at \d+%, not 0/);
-  // No ring drawn, no ring explained.
-  const noRing = signals.map((x) => ({ ...x, current: few }));
-  assert.equal(L.forestLegend(noRing, C.forestChart(noRing)).items.some((i) => i.mark === "ring"), false);
-  assert.equal(L.calibrationLegend(C.calibrationChart([tier("Low", 16, few)])).items.some((i) => i.mark === "ring"), false);
-  assert.equal(L.forestLegend([], null), null, "no chart, no legend");
+  assert.equal(L.learningLegend(null), null, "no chart, no legend");
+});
+
+test("insights: every signal lands in the group its numbers earned, and none is dropped", async () => {
+  const A = await import("../lib/insightview.mjs");
+  const sig = (label, standing, diff, games = 100) => ({ label, standing, diff, games });
+  const groups = A.signalGroups([
+    sig("Lean small", "More than usual, but could be chance", 1.2),
+    sig("Lean big", "More than usual, but could be chance", 5.4),
+    sig("Flat", "About the usual rate", 0.3),
+    sig("Clear", "Clearly more than usual", 12),
+    sig("New", "Clearly more than usual", 30, 10),
+  ]);
+  assert.deepEqual(groups.map((g) => [g.count, g.title, g.rows.map((r) => r.label)]), [
+    [1, "clearly helps", ["Clear"]],
+    [2, "might help, but it could be luck", ["Lean big", "Lean small"]],
+    [1, "does not help", ["Flat"]],
+    [1, "too few games to tell", ["New"]],
+  ]);
+  assert.deepEqual(groups[1].rows.map((r) => r.more), ["5 more upsets in 100 games", "1 more upset in 100 games"]);
+  assert.equal(A.signalGroups([]).length, 3, "no fourth group when nothing belongs in it");
+});
+
+test("insights: 100 squares match the number under them, and each word on the card is judged", async () => {
+  const A = await import("../lib/insightview.mjs");
+  const sq = A.hundred(59.6);
+  assert.equal(sq.length, 100);
+  assert.equal(sq.filter((q) => q.won).length, 60);
+  assert.equal(new Set(sq.map((q) => `${q.x},${q.y}`)).size, 100, "no two squares overlap");
+  assert.ok(sq.every((q) => q.x + 8.5 <= 110 && q.y + 8.5 <= 110), "all inside the drawing");
+
+  const band = (lo, wonPct, usualPct, diffLow, diffHigh) => ({ lo, games: 60, wonPct, usualPct, diffLow, diffHigh });
+  const pic = A.alertPicture([band(0, 18, 21, -9, 4), band(9, 60, 45.2, 4, 26)], 9);
+  assert.deepEqual(pic.sides.map((x) => x.count), [60, 45]);
+  assert.equal(pic.below, "With 8 stats or fewer, underdogs win about as often as usual.");
+  assert.equal(A.alertPicture([band(0, 10, 21, -19, -3), band(9, 60, 45, 4, 26)], 9).below, null, "not claimed when a lower count differs");
+  assert.equal(A.alertPicture([{ lo: 9, games: 0 }], 9), null);
+
+  const tier = (fit, predictedPct, wonPct) => ({ tier: "Low", fit, predictedPct, wonPct, games: 100 });
+  const verdicts = A.calibrationRows([tier("on", 16, 17), tier("below", 32, 27), tier("below", 47, 30), tier("above", 16, 30)]).map((r) => r.verdict);
+  assert.deepEqual(verdicts, ["Matches", "A little high", "Too high", "Too low"]);
+  assert.deepEqual(A.calibrationRows([{ tier: "Low", games: 0 }]), []);
 });
 
 test("insights: every place the page sends you to on a card is a label cards really show", async () => {
@@ -1594,23 +1599,28 @@ test("insights: the short answers follow the numbers, in both directions", async
   const sig = (label, standing, games = 100) => ({ label, standing, games });
   const CLEAR = "Clearly more than usual";
   const LEAN = "More than usual, but could be chance";
-  assert.equal(A.upsetsAnswer([sig("Rest", "About the usual rate")]), "No single stat does yet.");
-  assert.equal(A.upsetsAnswer([sig("Rest", LEAN), sig("Form", LEAN), sig("Tiny", LEAN, 20)]), "No single stat does yet. Two lean that way, but it could be chance.");
-  assert.equal(A.upsetsAnswer([sig("Rest", CLEAR), sig("Form", LEAN)]), '"Rest" does so far, but with 2 tested, one can by luck.');
+  assert.equal(A.upsetsAnswer([sig("Rest", LEAN), sig("Tiny", CLEAR, 20)]), "No single stat reliably flags an upset yet.");
+  assert.equal(A.upsetsAnswer([sig("Rest", CLEAR), sig("Form", LEAN)]), "One stat clearly flags upsets so far: Rest.");
+  assert.equal(A.upsetsNote([sig("Rest", "About the usual rate")]), "Underdogs with these edges win about as often as usual.");
+  assert.equal(A.upsetsNote([sig("Rest", LEAN), sig("Form", LEAN), sig("Tiny", LEAN, 20)]), "Two lean the right way, but every gap is small enough to be luck.");
+  assert.equal(A.upsetsNote([sig("Rest", CLEAR), sig("Form", LEAN)]), "With 2 tested, one can look this good by luck.");
   assert.match(A.topLine([sig("Rest", CLEAR)]), /One or more stats add to it so far\.$/);
   assert.match(A.topLine([sig("Rest", CLEAR, 20)]), /No single stat clearly adds to it yet\.$/, "too few games to count");
 
   const all = { games: 75, won: 45, wonPct: 60, standing: CLEAR };
-  assert.equal(A.alertAnswer({ all, new: { games: 12, won: 4 } }, 9), "Yes in past games: with 9 or more stats behind them, underdogs won 60%. On new games, 4 of 12, too few to tell.");
-  assert.match(A.alertAnswer({ all, new: { games: 40, won: 20 } }, 9), /On new games, 20 of 40\.$/);
-  assert.match(A.alertAnswer({ all: { ...all, standing: LEAN }, new: { games: 0 } }, 9), /^Not clearly .* No new games yet\.$/);
+  assert.equal(A.alertAnswer({ all }, 9), "In past games, upsets jumped when 9 or more stats backed the underdog.");
+  assert.match(A.alertAnswer({ all: { ...all, standing: LEAN } }, 9), /did not clearly mean more upsets\.$/);
   assert.equal(A.alertAnswer(null, 9), "No past game has met the rule yet.");
+  const note = (fresh) => A.alertNote({ all, new: fresh }, "November 28");
+  assert.equal(note({ games: 12, won: 4 }), "On new games since November 28, alerts won 4 of 12, too few to tell.");
+  assert.equal(note({ games: 40, won: 20, usualPct: 45 }), "On new games since November 28, alerts won 20 of 40, against 45% usual.");
+  assert.equal(note({ games: 0 }), "No new games since November 28 yet.");
 
   const tier = (name, fit, predictedPct, wonPct) => ({ tier: name, fit, predictedPct, wonPct, games: 100 });
   const low = tier("Low", "on", 16, 17);
-  assert.equal(A.calibrationAnswer([low]), "Yes, within chance.");
-  assert.equal(A.calibrationAnswer([low, tier("Moderate", "below", 32, 27.1)]), "Mostly. Moderate ran low: predicted 32%, won 27%.");
-  assert.equal(A.calibrationAnswer([tier("Low", "above", 16, 30), tier("High", "below", 47, 30)]), "Not quite. Low ran high: predicted 16%, won 30%.");
+  assert.equal(A.calibrationAnswer([low]), "Low comes true.");
+  assert.equal(A.calibrationAnswer([low, tier("Moderate", "below", 32, 27.1)]), "Low comes true. Moderate overstates upsets.");
+  assert.equal(A.calibrationAnswer([tier("Low", "above", 16, 30), tier("High", "below", 47, 30)]), "High overstates upsets. Low understates upsets.");
 
   const band = (atsPct, atsLow) => ({ label: "Strong", ats: { atsPct, atsLow } });
   assert.equal(A.lineCheckAnswer([band(53, 47)], 52.4), "No. None of its verdicts clearly tops the 52.4% needed to profit.");
