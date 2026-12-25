@@ -1,13 +1,28 @@
 /* EdgeBoard styles. No framework, no client JavaScript.
    Colors are chosen for WCAG 2.2 AA contrast in both schemes. */
 
+/* Headings and numbers: Sofia Sans Extra Condensed, an open-license face
+   (fonts/LICENSE.txt) served by the app itself. Never used for the name in
+   the header, which is not to be restyled. */
+@font-face {
+  font-family: "Sofia Sans Extra Condensed";
+  src: url("/fonts/sofia-sans-extra-condensed.woff2") format("woff2");
+  font-weight: 1 1000;
+  font-display: swap;
+}
+
 :root {
-  --bg: #fafafa;
+  --display: "Sofia Sans Extra Condensed", "Arial Narrow", Arial, sans-serif;
+  --slab: #1f1c55;
+  --slab-text: #ffffff;
+  --slab-soft: #dfe1fb;
+  --slab-line: #6f74c9;
+  --bg: #eceef4;
   --surface: #ffffff;
-  --text: #18181b;
-  --muted: #3f3f46;
-  --border: #d4d4d8;
-  --border-strong: #71717a;
+  --text: #15172b;
+  --muted: #454860;
+  --border: #c9ccd9;
+  --border-strong: #6d7189;
   --accent: #4338ca;
   --accent-contrast: #ffffff;
   --accent-hover: #3730a3;
@@ -18,16 +33,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #09090b;
-    --surface: #18181b;
-    --text: #f4f4f5;
-    --muted: #d4d4d8;
-    --border: #3f3f46;
-    --border-strong: #a1a1aa;
+    --slab: #2c2a72;
+    --bg: #0e0f1c;
+    --surface: #191b2e;
+    --text: #f3f4fb;
+    --muted: #c9ccdf;
+    --border: #3a3d58;
+    --border-strong: #9da1bd;
     /* Light indigo with dark text, so buttons stand out from the dark card
        (about 9:1) as well as carrying readable labels. */
     --accent: #a5b4fc;
-    --accent-contrast: #18181b;
+    --accent-contrast: #15172b;
     --accent-hover: #c7d2fe;
     --link: #a5b4fc;
     --movement: #fcd34d;
@@ -214,12 +230,12 @@ a {
 
 /* Cards */
 
-/* As many columns as fit at 32rem minimum each: 1 on phones, 2 on a
-   laptop, 3 on a 1920px monitor, 4 on 2560px. min() keeps a single column
+/* As many columns as fit at 23rem minimum each: 1 on phones, 3 on a
+   laptop, 4 or more on a large monitor. min() keeps a single column
    from overflowing very narrow screens. */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 23rem), 1fr));
   gap: 1rem;
   list-style: none;
   margin: 1.5rem 0 0;
@@ -1103,14 +1119,12 @@ li.changed {
    ------------------------------------------------------------------ */
 
 :root {
-  --panel: #f4f4f5;
-  --bar-dog: #c7d2fe;
+  --panel: #f0f1f7;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --panel: #27272a;
-    --bar-dog: #3730a3;
+    --panel: #23263d;
   }
 }
 
@@ -1281,6 +1295,7 @@ li.changed {
 
 .batch button {
   margin: 0;
+  justify-self: start;
 }
 
 .batch .hint {
@@ -1367,151 +1382,6 @@ li.changed {
 
 /* The pregame card */
 
-.card-pre > .muted {
-  margin-top: 0.25rem;
-}
-
-.alert-banner {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-start;
-  margin: 0.75rem 0 0;
-  padding: 0.5rem 0.75rem;
-  border: 2px solid var(--upset);
-  border-radius: 6px;
-}
-
-.alert-banner svg {
-  flex: none;
-  margin-top: 0.125rem;
-  color: var(--upset);
-}
-
-.alert-banner strong {
-  color: var(--upset);
-}
-
-.win {
-  margin-top: 0.75rem;
-}
-
-.win-labels {
-  display: flex;
-  justify-content: space-between;
-  margin: 0;
-  font-weight: 700;
-}
-
-.win-bar {
-  display: block;
-  width: 100%;
-  height: 0.875rem;
-  margin: 0.25rem 0;
-}
-
-.win-fav {
-  fill: var(--chart-bar);
-}
-
-.win-dog {
-  fill: var(--bar-dog);
-}
-
-.win-edge {
-  fill: none;
-  stroke: var(--border-strong);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-}
-
-.win-source {
-  margin: 0.25rem 0 0;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
-dl.tiles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0;
-}
-
-@container (max-width: 22rem) {
-  dl.tiles {
-    grid-template-columns: 1fr;
-  }
-}
-
-.tiles .tile {
-  margin: 0;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.tiles dt {
-  display: block;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.tiles dt::after {
-  content: none;
-}
-
-.tiles dd {
-  display: block;
-}
-
-.tile-big {
-  display: block;
-  font-size: 1.125rem;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.tile-small {
-  display: block;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-/* One panel for the read and the action: the bottom line, then your call. */
-.decide {
-  margin-top: 0.75rem;
-  padding: 0.75rem;
-  background: var(--panel);
-  border-radius: 8px;
-}
-
-.decide:focus {
-  outline: 3px solid var(--focus);
-  outline-offset: 4px;
-}
-
-.decide .bottom-line {
-  margin: 0 0 0.75rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.decide h3 {
-  margin: 0 0 0.5rem;
-}
-
-.decide .confidence-check {
-  margin: 0.5rem 0 0.75rem;
-}
-
-.decide .your-pick {
-  margin: 0;
-}
-
-.decide .changes {
-  margin-top: 0.5rem;
-}
-
 /* Two equal buttons, away on the left and home on the right, the same
    order as the win bar. Neither is styled as the one to press. */
 .pair {
@@ -1544,16 +1414,6 @@ dl.tiles {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.pick-team {
-  font-size: 1.0625rem;
-}
-
-.pick-basis {
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--muted);
-}
-
 .disclosures {
   margin-top: 0.5rem;
 }
@@ -1569,6 +1429,8 @@ dl.tiles {
 }
 
 .disclosures > details > summary {
+  padding-inline: 0;
+  border: 0;
   display: list-item;
   min-height: 2.75rem;
   padding-block: 0.625rem;
@@ -1589,6 +1451,247 @@ dl.tiles {
   padding-bottom: 0.75rem;
 }
 
+/* The pregame card. One bold thing, the scoreboard, and everything under
+   it quiet: numbers set in the display face, parted by thin rules. */
+h1,
+.board h2,
+.insight h2 {
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+h1 {
+  font-size: 2.75rem;
+  margin-block: 0.25rem 0;
+}
+
+.board h2,
+.insight h2 {
+  font-size: 1.75rem;
+}
+
+.card.card-pre {
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.card-body {
+  padding: 0.625rem 1.125rem 1rem;
+}
+
+.scoreboard {
+  position: relative;
+  padding: 0.875rem 1.125rem 0;
+  background: var(--slab);
+  color: var(--slab-text);
+}
+
+.court {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 11rem;
+  height: 5.2rem;
+  margin-inline: auto;
+  fill: none;
+  stroke: var(--slab-line);
+  stroke-width: 1.5px;
+}
+
+.card .scoreboard h2 {
+  position: relative;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.card .scoreboard .when {
+  position: relative;
+  margin: 0.125rem 0 0.375rem;
+  font-size: 0.875rem;
+  color: var(--slab-soft);
+}
+
+.card .scoreboard .score {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding-bottom: 0.5rem;
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.score-side {
+  display: flex;
+  flex-direction: column;
+  font-size: 1.75rem;
+}
+
+.score-home {
+  align-items: flex-end;
+}
+
+.score-pct {
+  font-size: 4.25rem;
+}
+
+.win-bar {
+  position: relative;
+  display: block;
+  width: calc(100% + 2.25rem);
+  height: 0.7rem;
+  margin-inline: -1.125rem;
+}
+
+.win-fav {
+  fill: #a5b4fc;
+}
+
+.win-dog {
+  fill: #4b4a9c;
+}
+
+.card .win-source {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.card .alert-banner {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0.625rem 0 0;
+}
+
+.alert-banner svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--upset);
+}
+
+.alert-banner strong {
+  color: var(--upset);
+}
+
+dl.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 1.25rem;
+  margin: 0.75rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.tiles .tile {
+  margin: 0;
+}
+
+.tiles dt {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.tiles dt::after {
+  content: none;
+}
+
+.tiles dd {
+  display: block;
+}
+
+.tile-big {
+  display: block;
+  font-family: var(--display);
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.tile-small {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.card .bottom-line {
+  margin: 0.875rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.decide {
+  margin-top: 0.75rem;
+}
+
+.decide:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.card .decide .confidence-check {
+  margin: 0 0 0.75rem;
+}
+
+.card .decide .your-pick {
+  margin: 0;
+}
+
+.your-pick strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.seg label,
+.pick-team {
+  font-family: var(--display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.pick-basis {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.glance-game a {
+  font-family: var(--display);
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+@container (max-width: 22rem) {
+  .court {
+    display: none;
+  }
+
+  dl.tiles {
+    column-gap: 0.75rem;
+  }
+
+  .tile-big {
+    font-size: 1.4rem;
+  }
+}
+
 @media (forced-colors: active) {
   .win-fav {
     fill: CanvasText;
@@ -1596,10 +1699,6 @@ dl.tiles {
 
   .win-dog {
     fill: Canvas;
-  }
-
-  .win-edge {
-    stroke: CanvasText;
   }
 
   .seg label:has(input:checked) {
@@ -1613,7 +1712,6 @@ dl.tiles {
   .pair button,
   .seg,
   .seg label + label,
-  .tiles .tile,
   .alert-banner {
     border-color: CanvasText;
   }

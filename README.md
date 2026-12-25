@@ -56,41 +56,46 @@ its table roles for screen readers.
 
 Every game that has not started is laid out answer first:
 
-1. **The win chance**: both teams' chances from the moneylines, with the
-   bookmaker's cut removed, written at each end of a bar, and the spread.
-   When the spread has moved 2 or more points since it opened, the line
-   under the heading says so ("Line moved 2 points toward MIN since it
-   opened"). Smaller moves are left out, because half of all spreads move
-   a point or more. No total: it says nothing about who wins.
-2. **Four numbers**, always away team first: Upset Potential (labelled as
-   a stat), the stats against the line, recent minutes out with how many
-   players each team has listed Out, and how many of the 13 stats back
-   each team (the trend replaces that count when an Upset Alert already
-   gives it). Recent minutes count only what the players listed Out played
-   over the last 10 games, so a team can show 0 minutes with players out:
-   they have not played in that stretch.
-3. **The bottom line**: one or two sentences built by fixed rules from the
-   numbers above, such as "MIN is a heavy favorite, and the stats like MIN
-   even more. SAC wins a game like this about 1 time in 4." When the
-   Upset Alert, the stats, 15 or more extra minutes out on the favorite,
-   or a 2-point line move point to the underdog, it names them.
-4. **Your call**: "How sure are you?" as five buttons from 1 (a coin flip)
-   to 5 (a lock), with no default, then two equal buttons, away team on the
-   left and home team on the right, each saying what backs that side
-   tonight ("Market and stats", "Upset Alert and stats", "No signal").
-   Pressing one saves the pick with a note naming what backed it. Whether
-   the market backs your side is checked against the line when you save.
-   Above the five buttons, a **confidence check** gives each team's usual
-   chance at this spread and the level it fits, on the scale Review grades
-   by (50% is a 1, 75% is a 3, 100% is a 5): "At this spread, DET's
-   side wins about 69% of the time, which fits a 3." The chance comes
-   from past games, or from the moneylines without lineup history. After you
-   save, it says whether your confidence matches, or is above or below. On
-   the board, each favorite in The rest shows the level it fits.
-5. **Four disclosures**, in the same order on every card, each previewing
-   what is inside: "Why the stats lean MIN" (Upset Potential's reasons
-   and the Line check below), "Injuries and lineups", "Full stats", and
-   "Write your own pick and reasoning" (the full form).
+1. **The scoreboard**: the matchup, tip-off, and both teams' win chances
+   from the moneylines, with the bookmaker's cut removed, set large over
+   court lines, with a bar under them. When the spread has moved 2 or more
+   points since it opened, it says so: "Line moved 3 toward WSH." Smaller
+   moves are left out, because half of all spreads move a point or more.
+   The spread and its source come next: "WSH by 1.5, from DraftKings."
+2. **An Upset Alert**, when one fires, in one line with its record on games
+   played since the rule was chosen: "9 of 13 stats back TOR. On new games,
+   alerts have won 4 of 12."
+3. **Up to four numbers**, always away team first: Upset Potential
+   (labelled as a stat), the stats against the line, recent minutes out
+   with how many players each team has listed Out, and how many of the 13
+   stats back each team (the trend, when an Upset Alert already gives that
+   count). Recent minutes count only what the players listed Out played
+   over the last 10 games, so a team can show 0 minutes with players out.
+   Numbers that need a line are left out until one is posted, and the card
+   says "No line yet" once.
+4. **The bottom line**: one sentence built by fixed rules, such as "MIN is a
+   heavy favorite, and the stats like MIN even more." When the Upset Alert,
+   the stats, 15 or more extra minutes out on the favorite, or a 2-point
+   line move point to the underdog, it names them.
+5. **Your call**: the **confidence check** ("MIN fits a 3, SAC fits a 1"),
+   "How sure?" as five buttons from 1 (a coin flip) to 5 (a lock), with no
+   default, then two equal buttons, away team on the left and home team on
+   the right, each saying what backs that side tonight. The check turns
+   each team's usual chance at this spread, or the moneylines without
+   lineup history, into the scale Review grades by: 50% is a 1, 75% is a 3,
+   100% is a 5. Pressing a team saves the pick with a note naming what
+   backed it. The card then shows your pick, your confidence, and the level
+   the spread fits. Each favorite in The rest shows its level too.
+6. **Disclosures**, in the same order on every card: "Why the stats lean
+   MIN" (the chances behind the confidence check, Upset Potential's
+   reasons, and the Line check), "Injuries and lineups", "Full stats", and
+   "Write your own reasoning" or, after a pick, "Change your pick" with
+   your reasoning.
+
+A card says about 140 words before you open anything, down from about 250,
+and a test keeps it under 150. Headings and numbers use Sofia Sans Extra
+Condensed, an open-license font stored in `site/fonts` and served by the
+app, so nothing is fetched from outside.
 
 What the disclosures hold:
 
@@ -171,8 +176,7 @@ What the disclosures hold:
   choice (22 of the first 37 picks kept the old default of 3, which made
   confidence impossible to judge). There is no margin field. Saving, here
   or with a quick pick, keeps you on the slate and returns you to the
-  game's card, where the decision panel shows "Your pick: [team],
-  confidence [n]" and your reasoning. Until tip-off you can update the
+  game's card, which shows your pick and confidence. Until tip-off you can update the
   pick under "Change your pick", and an "N changes since your pick" list
   shows what moved: the line, win probability, injuries,
   the projected lineup, and games played in between. Changed items are
@@ -647,7 +651,7 @@ The tests cover:
   columns without losing games. The anatomy counts battles and judges shooting nights
   against each team's own average.
 - The slate's answer-first view: every bottom-line rule, what points to
-  the underdog at its thresholds, natural frequencies, the board's groups
+  the underdog at its thresholds, the board's groups
   at their edges (3.5 against 4 points, a 3-point gap), and what backs
   each side.
 - Quick picks: a card's button saves the side, the confidence, and a note

@@ -3,7 +3,7 @@ import path from "node:path";
 import { WORDMARK, wordmarkViolations } from "./lib/wordmark.mjs";
 
 export default function (eleventyConfig) {
-  eleventyConfig.addPassthroughCopy({ "site/styles.css": "styles.css" });
+  eleventyConfig.addPassthroughCopy({ "site/styles.css": "styles.css", "site/fonts": "fonts" });
 
   // Capitalize only the first letter. Nunjucks' own capitalize lowercases
   // the rest, which would break names and abbreviations.

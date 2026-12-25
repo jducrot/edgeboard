@@ -22,7 +22,7 @@ eleventyComputed:
     stay real (only see-through), so arrow keys and screen readers work as
     usual. No default: every pick needs a deliberate confidence. -#}
 <fieldset class="sure">
-  <legend>How sure are you? (required) <span class="scale">1 is a coin flip, 5 is a lock</span></legend>
+  <legend>How sure? (required) <span class="scale">1 coin flip, 5 lock</span></legend>
   <div class="seg">
     {%- for n in [1, 2, 3, 4, 5] %}
     <label><input type="radio" name="confidence" value="{{ n }}" required>{{ n }}</label>
@@ -47,10 +47,10 @@ eleventyComputed:
 {% else %}
 {% if slate.board %}
 {% set board = slate.board %}
-<p class="slate-status">{{ board.games }} {% if board.games == 1 %}game{% else %}games{% endif %}, {{ board.picked }} picked · Updated {{ board.updated }} ET</p>
+<p class="slate-status">{{ board.games }} {% if board.games == 1 %}game{% else %}games{% endif %}, {{ board.picked }} picked. Updated {{ board.updated }} ET.</p>
 <section id="glance" class="board" aria-labelledby="glance-heading" tabindex="-1">
   <h2 id="glance-heading">Tonight at a glance</h2>
-  <p class="muted">Sorted into a reading order, not a prediction. Only the Upset Alert has a tested record.</p>
+  <p class="muted">A reading order, not a prediction.</p>
   {#- Explicit roles keep this a table for screen readers when narrow
       screens restyle its rows as stacked lines. -#}
   <table class="glance" role="table" aria-labelledby="glance-heading">
@@ -95,7 +95,7 @@ eleventyComputed:
     <h3 id="batch-heading" class="visually-hidden">Pick the favorites in The rest</h3>
     {{ sure() }}
     <button type="submit" class="primary">Pick the checked favorites</button>
-    <p class="hint">One pick per checked game, each noted as "went with the market favorite". Picked games and games past tip-off are skipped. "Fits" is the confidence each favorite's spread supports. One level goes on every checked game, so uncheck any it does not fit.</p>
+    <p class="hint">One confidence level goes on every checked game.</p>
   </form>
   {% endif %}
 </section>
@@ -107,33 +107,34 @@ eleventyComputed:
     {% if game.view %}
     {% set v = game.view %}
     <article id="game-{{ game.id }}" aria-labelledby="game-{{ game.id }}-heading" class="card card-pre">
-      <h2 id="game-{{ game.id }}-heading">{{ game.heading }}</h2>
-      <p class="muted">{{ game.statusLine }}{% if v.move %} · {{ v.move }}{% endif %}</p>
+      {# The scoreboard: the matchup, large, over court lines. The lines and
+         the bar are decoration. Every number is text. #}
+      <div class="scoreboard">
+        {% if v.win %}<svg class="court" viewBox="0 0 176 83" aria-hidden="true" focusable="false"><path d="M88 0V83"/><circle cx="88" cy="83" r="28"/><circle cx="88" cy="83" r="68"/></svg>{% endif %}
+        <h2 id="game-{{ game.id }}-heading">{{ game.heading }}</h2>
+        <p class="when">{{ v.when }}</p>
+        <p class="score">{% if v.win %}<span class="visually-hidden">Chance to win:</span>{% endif %}<span class="score-side"><b>{{ v.abbr.away }}</b>{% if v.win %} <span class="score-pct">{{ v.win.away }}%</span>{% endif %}</span> <span class="score-side score-home"><b>{{ v.abbr.home }}</b>{% if v.win %} <span class="score-pct">{{ v.win.home }}%</span>{% endif %}</span></p>
+        {% if v.win %}<svg class="win-bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="{% if v.win.fav == 'away' %}win-fav{% else %}win-dog{% endif %}" x="0" y="0" width="{{ v.win.away }}" height="10"/><rect class="{% if v.win.fav == 'away' %}win-dog{% else %}win-fav{% endif %}" x="{{ v.win.away }}" y="0" width="{{ v.win.home }}" height="10"/></svg>{% endif %}
+      </div>
+      <div class="card-body">
+      <p class="win-source">{{ v.market }}</p>
       {% if v.alert %}
       <p class="alert-banner"><svg aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="20" height="20"><path d="M10 2.5 18.5 17h-17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 8v4.5M10 14.6v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span><strong>Upset Alert:</strong> {{ v.alert }}</span></p>
       {% endif %}
-      {% if v.win %}
-      <div class="win">
-        <p class="win-labels"><span><span class="visually-hidden">Chance to win: </span>{{ v.abbr.away }} {{ v.win.away }}%</span><span>{{ v.abbr.home }} {{ v.win.home }}%</span></p>
-        <svg class="win-bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="{% if v.win.fav == 'away' %}win-fav{% else %}win-dog{% endif %}" x="0" y="0" width="{{ v.win.away }}" height="10"/><rect class="{% if v.win.fav == 'away' %}win-dog{% else %}win-fav{% endif %}" x="{{ v.win.away }}" y="0" width="{{ v.win.home }}" height="10"/><rect class="win-edge" x="0" y="0" width="100" height="10"/></svg>
-        <p class="win-source">Chance to win, from {{ v.provider }}. {{ v.market }}</p>
-      </div>
-      {% else %}
-      <p class="win-source">{{ v.market }} No moneylines posted yet.</p>
-      {% endif %}
+      {% if v.tiles.length %}
       <dl class="tiles">
         {%- for t in v.tiles %}
         <div class="tile"><dt>{{ t.label }}</dt><dd><span class="tile-big">{{ t.big }}</span><span class="tile-small">{{ t.small }}</span></dd></div>
         {%- endfor %}
       </dl>
+      {% endif %}
 
+      {% if v.bottomLine %}<p class="bottom-line">{{ v.bottomLine }}</p>{% endif %}
       {% if game.myPick %}
       {# Saving a pick returns here (#pick-<id>); tabindex lets the browser move focus to it. #}
       <div class="decide" id="pick-{{ game.id }}" tabindex="-1">
-        <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
-        <p class="your-pick"><strong>Your pick:</strong> {{ game.myPick.teamName }}, confidence {{ game.myPick.confidence }}.</p>
-        <p class="muted">{{ game.myPick.reasoning }} {{ game.myPick.savedNote }}.{% if game.canEdit %} You can change it under Change your pick until tip-off.{% endif %}</p>
-        {% if v.confidenceVerdict %}<p class="confidence-check"><strong>Confidence check:</strong> {{ v.confidenceVerdict }}</p>{% endif %}
+        <p class="your-pick">Your pick: <strong>{{ game.myPick.teamName }}</strong></p>
+        <p class="confidence-check">Confidence {{ game.myPick.confidence }}.{% if v.confidenceVerdict %} {{ v.confidenceVerdict }}{% endif %}</p>
         {% if game.changes and game.changes.length %}
         <details class="changes">
           <summary>{{ game.changes.length }} {% if game.changes.length == 1 %}change{% else %}changes{% endif %} since your pick</summary>
@@ -152,47 +153,48 @@ eleventyComputed:
         <input type="hidden" name="from" value="card">
         <input type="hidden" name="basis-away" value="{{ v.basis.away }}">
         <input type="hidden" name="basis-home" value="{{ v.basis.home }}">
-        <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
-        <h3 id="call-{{ game.id }}">Your call</h3>
-        {% if v.confidence %}<p class="confidence-check"><strong>Confidence check:</strong> {{ v.confidence }} Go higher only if you know something the line does not.</p>{% endif %}
+        <h3 id="call-{{ game.id }}" class="visually-hidden">Your call</h3>
+        {% if v.confidence %}<p class="confidence-check"><strong>Confidence check:</strong> {{ v.confidence }}</p>{% endif %}
         {{ sure() }}
         <div class="pair">
-          <button type="submit" name="pick" value="away" class="pick-away"><span class="pick-team">Pick {{ v.abbr.away }}</span> <span class="pick-basis">{{ v.basisText.away }}</span></button>
-          <button type="submit" name="pick" value="home" class="pick-home"><span class="pick-team">Pick {{ v.abbr.home }}</span> <span class="pick-basis">{{ v.basisText.home }}</span></button>
+          <button type="submit" name="pick" value="away" class="pick-away"><span class="pick-team">Pick {{ v.abbr.away }}</span>{% if v.basisText %} <span class="pick-basis">{{ v.basisText.away }}</span>{% endif %}</button>
+          <button type="submit" name="pick" value="home" class="pick-home"><span class="pick-team">Pick {{ v.abbr.home }}</span>{% if v.basisText %} <span class="pick-basis">{{ v.basisText.home }}</span>{% endif %}</button>
         </div>
-        <p class="hint">Under each team: what backs it tonight. Saving notes that with your pick. You can change it until tip-off.</p>
+        <p class="hint">You can change it until tip-off.</p>
       </form>
       {% else %}
-      <div class="decide">
-        <p class="bottom-line"><strong>Bottom line:</strong> {{ v.bottomLine }}</p>
-        <p>Picks are closed: the scheduled start time has passed.</p>
-      </div>
+      <p>Picks are closed: the scheduled start time has passed.</p>
       {% endif %}
 
       <div class="disclosures">
+        {% if game.lineCheck or v.confidenceDetail %}
         <details class="more lean">
-          <summary>{{ v.lean }} <span class="preview">· {{ v.leanPreview }}</span></summary>
-          {% if game.lineCheck %}{% include "card/linecheck.njk" %}{% else %}<p>The Line check compares the stats with the market's spread, so it waits for a posted line.</p>{% endif %}
+          <summary>{{ v.lean }}</summary>
+          {% if v.confidenceDetail %}<p><strong>Confidence check:</strong> {{ v.confidenceDetail }} Go higher only if you know something the line does not.</p>{% endif %}
+          {% if game.lineCheck %}{% include "card/linecheck.njk" %}{% endif %}
         </details>
+        {% endif %}
         <details class="more">
-          <summary>Injuries and lineups <span class="preview">· {{ v.injPreview }}</span></summary>
+          <summary>Injuries and lineups <span class="preview">{{ v.injPreview }}</span></summary>
           {% include "card/lineups.njk" %}
         </details>
         <details class="more full-stats">
-          <summary>Full stats <span class="preview">· records, ranks, last 10, trend, rest</span></summary>
+          <summary>Full stats</summary>
           {% include "card/stats.njk" %}
         </details>
-        {% if game.myPick and game.canEdit %}
+        {% if game.myPick %}
         <details class="more game-details">
-          <summary>Change your pick</summary>
+          <summary>{% if game.canEdit %}Change your pick{% else %}Your reasoning{% endif %}</summary>
+          <p class="my-reasoning">{{ game.myPick.reasoning }} {{ game.myPick.savedNote }}.</p>
           {% include "card/update-form.njk" %}
         </details>
         {% elif game.canPredict %}
         <details class="more">
-          <summary>Write your own pick and reasoning</summary>
+          <summary>Write your own reasoning</summary>
           {% include "card/pick-form.njk" %}
         </details>
         {% endif %}
+      </div>
       </div>
     </article>
     {% else %}

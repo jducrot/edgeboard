@@ -198,6 +198,17 @@ Guards: a unit test compares the marks each chart draws with the marks its legen
 | 5 | Landmark names (best practice) | Every card's form was named "Your call". | The name now includes the matchup. |
 | 6 | 1.3.1, valid markup (advisory) | A hidden "Game cards" heading sat level with the cards under it, and the lineups had a stray `</p>`. | Both removed. |
 
+## Addendum: slate refresh (December 25, 2026)
+
+The slate card became a scoreboard over quieter numbers, with about 44% fewer words. What was checked:
+
+- **1.1.1, 1.4.1:** the court lines and the win bar are decoration, hidden from screen readers. Both chances are text, read as "Chance to win". No meaning rests on color.
+- **1.4.3, 1.4.11:** axe in both schemes on every page, plus the hover and chart checks, with the new colors.
+- **1.4.10, 1.4.12, 2.5.8:** no sideways scroll at 320px, no text lost with WCAG spacing, and targets of 24px or more. The court lines are dropped on narrow cards so nothing sits behind text.
+- **1.3.1, 2.4.6:** "Your call" stays as a heading for screen readers, and each form is named by its game.
+- **Reading load:** a test fails any card that says more than 150 words before something is opened.
+- **Font:** served by the app under `font-src 'self'`. If it does not load, text falls back to Arial Narrow or Arial.
+
 ## Limits of this audit
 
 - **Screen readers.** No screen reader (VoiceOver, NVDA, or JAWS) was run. Names, roles, states, and reading order were verified in the DOM and with axe. A manual pass with VoiceOver on the Mac and NVDA on the PC is recommended, focusing on the Line check flags, the charts' summaries and tables, the pick form, the board's stacked rows on a phone (VoiceOver on iOS especially), and the confidence buttons.

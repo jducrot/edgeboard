@@ -1378,26 +1378,26 @@ test("slate view: stats against the line, in words for the card and the board", 
 test("slate view: the bottom line follows fixed rules from the card's numbers", () => {
   const base = { abbr: SA, marketHome: -9.5, win: { away: 76, home: 24 } };
   assert.equal(
-    V.bottomLine({ ...base, statsHome: -15, potentialPct: 23 }),
-    "MIN is a heavy favorite, and the stats like MIN even more. SAC wins a game like this about 1 time in 4.",
+    V.bottomLine({ ...base, statsHome: -15 }),
+    "MIN is a heavy favorite, and the stats like MIN even more.",
   );
   assert.equal(V.bottomLine({ ...base, statsHome: -8 }), "MIN is a heavy favorite, and the stats agree.");
   assert.equal(V.bottomLine({ ...base, statsHome: -5 }), "MIN is a heavy favorite, but the stats see it closer.");
   assert.equal(V.bottomLine({ ...base, statsHome: null }), "MIN is a heavy favorite.");
   assert.equal(
-    V.bottomLine({ ...base, win: { away: 69, home: 31 }, statsHome: -2, signals: ["alert", "injuries", "line"], potentialPct: 30 }),
-    "MIN is the favorite, but the Upset Alert, the injuries, and the line move point toward SAC. SAC wins a game like this about 1 time in 3.",
+    V.bottomLine({ ...base, win: { away: 69, home: 31 }, statsHome: -2, signals: ["alert", "injuries", "line"] }),
+    "MIN is the favorite, but the Upset Alert, the injuries, and the line move point toward SAC.",
   );
   assert.equal(V.bottomLine({ ...base, win: { away: 57, home: 43 }, signals: ["stats"] }), "MIN is a slight favorite, but the stats point toward SAC.");
   assert.equal(V.bottomLine({ ...base, signals: ["line"] }), "MIN is a heavy favorite, but the line move points toward SAC.");
   assert.equal(
-    V.bottomLine({ ...base, marketHome: -3.5, win: { away: 54, home: 46 }, statsHome: -4, potentialPct: 44 }),
-    "Close to a coin flip, with MIN favored, and the stats agree. SAC wins a game like this close to half the time.",
+    V.bottomLine({ ...base, marketHome: -3.5, win: { away: 54, home: 46 }, statsHome: -4 }),
+    "Close to a coin flip, with MIN favored, and the stats agree.",
   );
   // Without moneylines, the spread sets the strength.
   assert.equal(V.bottomLine({ abbr: SA, marketHome: 5, win: null }), "SAC is the favorite.");
   assert.equal(V.bottomLine({ abbr: SA, marketHome: 0 }), "The market sees a toss-up.");
-  assert.equal(V.bottomLine({ abbr: SA, marketHome: null, statsHome: 3 }), "No line posted yet. The stats see SAC by 3.");
+  assert.equal(V.bottomLine({ abbr: SA, marketHome: null, statsHome: 3 }), "No line yet. The stats see SAC by 3.");
 });
 
 test("slate view: what points to the underdog needs the stats on its side, 15 more minutes out on the favorite, or a 2-point move", () => {
@@ -1411,14 +1411,6 @@ test("slate view: what points to the underdog needs the stats on its side, 15 mo
   assert.deepEqual(s({ move: { toward: "away", points: 3 } }), [], "a move toward the favorite is not a signal for the underdog");
   assert.deepEqual(s({ alert: { team: "SAC" }, statsHome: 2 }), ["alert", "stats"]);
   assert.deepEqual(V.underdogSignals({ marketHome: null, statsHome: 2 }), []);
-});
-
-test("slate view: natural frequencies", () => {
-  assert.equal(V.naturalFrequency(23), "about 1 time in 4");
-  assert.equal(V.naturalFrequency(30), "about 1 time in 3");
-  assert.equal(V.naturalFrequency(13), "about 1 time in 8");
-  assert.equal(V.naturalFrequency(40), "close to half the time");
-  assert.equal(V.naturalFrequency(null), null);
 });
 
 test("slate view: what backs each side, the saved note, and only known basis words", () => {
@@ -1442,8 +1434,8 @@ test("slate view: the board's groups, at their edges", () => {
   assert.deepEqual(g({ alert: true, alertText: "Upset Alert: 9 of 13 stats back SAC" }), { group: "closer", why: "Upset Alert: 9 of 13 stats back SAC" });
   assert.deepEqual(g({ statsHome: -12.5 }), { group: "closer", why: "Stats and market 3 points apart" });
   assert.equal(g({ statsHome: -12 }).group, "rest", "2.5 apart is not enough");
-  assert.deepEqual(g({ statsHome: 1 }), { group: "closer", why: "The stats pick SAC, the market MIN" });
-  assert.deepEqual(g({ marketHome: -3.5, statsHome: -4 }), { group: "closer", why: "Close game: 3.5 points or less" });
+  assert.deepEqual(g({ statsHome: 1 }), { group: "closer", why: "The stats pick SAC" });
+  assert.deepEqual(g({ marketHome: -3.5, statsHome: -4 }), { group: "closer", why: "Close game" });
   assert.equal(g({ marketHome: -4, statsHome: -4 }).group, "rest", "4 points is not a close game");
   assert.equal(g({ marketHome: null, statsHome: null }).group, "rest", "no line yet stays with the rest");
 });
@@ -1460,15 +1452,11 @@ test("slate view: the minutes tile says how many are listed out, so 0 minutes wi
   const minutes = { away: { missing: 0 }, home: { missing: 3.2 } };
   assert.deepEqual(V.minutesTile({ abbr, minutes, listedOut: { away: 4, home: 2 } }), {
     label: "Recent minutes out",
-    big: "WSH 0 · CHA 3",
-    small: "a game, of the last 10 · listed out: WSH 4, CHA 2",
+    big: "WSH 0, CHA 3",
+    small: "a game. Listed out: WSH 4, CHA 2",
   });
-  assert.equal(V.minutesTile({ abbr, minutes, listedOut: { away: 0, home: 2 } }).small, "a game, of the last 10 · listed out: WSH none, CHA 2");
-  assert.deepEqual(V.minutesTile({ abbr, minutes: { away: null, home: { missing: 3 } }, listedOut: { away: 4, home: 2 } }), {
-    label: "Recent minutes out",
-    big: "Not available",
-    small: "needs lineup history",
-  });
+  assert.equal(V.minutesTile({ abbr, minutes, listedOut: { away: 0, home: 2 } }).small, "a game. Listed out: WSH none, CHA 2");
+  assert.equal(V.minutesTile({ abbr, minutes: { away: null, home: { missing: 3 } }, listedOut: { away: 4, home: 2 } }), null, "nothing to show without lineup history");
 });
 
 /* ------------------------------ chart legends ------------------------------ */
@@ -1539,12 +1527,12 @@ test("insights: every place the page sends you to on a card is a label cards rea
   for (const s of SIGNALS) {
     if (s.key === "home") continue; // "The team listed second" is a position, not a label
     const parts = s.where.replace(/ \(the team projected.*$/, "").replace(/, the last-10 number$/, "").split(": ");
-    for (const label of parts.filter((x) => !/^(Under the win bar|Top of the card)$/.test(x))) {
+    for (const label of parts.filter((x) => !/^(Under the win chances|the spread|Top of the card)$/.test(x))) {
       assert.ok(card.includes(label), `${s.label}: "${label}" is on the card`);
     }
   }
   const page = await fs.readFile(new URL("insights.njk", site), "utf8");
-  for (const label of ["Market: ", "Stats vs the line", "Why the stats lean", "Full stats"]) {
+  for (const label of ["Stats vs the line", "Why the stats lean", "Full stats"]) {
     assert.ok(page.includes(label) && card.includes(label), `"${label}" is on the page and the card`);
   }
 });
@@ -1569,17 +1557,17 @@ test("confidence check: each team's chance at this spread, the level it fits, an
   const { promiseAt } = await import("../lib/charts.mjs");
   for (const n of [1, 2, 3, 4, 5]) assert.equal(V.fitLevel(promiseAt(n)), n, "the same scale the Review page grades by");
   const c = V.confidenceCheck({ abbr: SA, marketHome: -9.5, usualDogPct: 23.4, win: { away: 70, home: 30 } });
-  assert.equal(c.text, "At this spread, MIN's side wins about 77% of the time, which fits a 3. SAC's wins 23%, which fits a 1.");
+  assert.equal(c.text, "MIN fits a 3, SAC fits a 1.", "short on the card, away team first");
+  assert.equal(c.detail, "At this spread, MIN's side wins about 77% of the time, which fits a 3. SAC's wins 23%, which fits a 1.");
   assert.deepEqual(c.away, { pct: 77, level: 3 });
-  assert.equal(V.confidenceCheck({ abbr: SA, marketHome: 5, win: { away: 30, home: 70 } }).text, "By the moneylines, SAC's side wins about 70% of the time, which fits a 3. MIN's wins 30%, which fits a 1.");
-  assert.equal(V.confidenceCheck({ abbr: SA, marketHome: 1.5, usualDogPct: 48 }).text, "At this spread, SAC's side wins about 52% of the time and MIN's 48%. Both fit a 1.");
+  const m = V.confidenceCheck({ abbr: SA, marketHome: 5, win: { away: 30, home: 70 } });
+  assert.equal(m.detail, "By the moneylines, SAC's side wins about 70% of the time, which fits a 3. MIN's wins 30%, which fits a 1.");
+  assert.equal(V.confidenceCheck({ abbr: SA, marketHome: 1.5, usualDogPct: 48 }).detail, "At this spread, SAC's side wins about 52% of the time and MIN's 48%. Both fit a 1.");
   assert.equal(V.confidenceCheck({ abbr: SA, marketHome: null, usualDogPct: 30 }), null);
   assert.equal(V.confidenceCheck({ abbr: SA, marketHome: 5 }), null);
-  assert.match(V.confidenceVerdict(c, "away", 3), /fits a 3\. Your confidence matches\.$/);
-  assert.match(V.confidenceVerdict(c, "away", 4), /Your 4 is above that\.$/);
-  assert.match(V.confidenceVerdict(c, "home", 4), /SAC's side wins about 23% of the time, which fits a 1\. Your 4 is well above that\.$/);
-  assert.match(V.confidenceVerdict(c, "away", 1), /Your 1 is well below that\.$/);
-  assert.equal(V.confidenceVerdict(null, "away", 3), null);
+  assert.equal(V.confidenceVerdict(c, "away"), "The spread fits a 3.");
+  assert.equal(V.confidenceVerdict(m, "home"), "The moneylines fit a 3.");
+  assert.equal(V.confidenceVerdict(null, "away"), null);
 });
 
 test("confidence check on Review: names the level that ran furthest ahead of the spread", async () => {
@@ -1591,4 +1579,12 @@ test("confidence check on Review: names the level that ran furthest ahead of the
   );
   assert.doesNotMatch(overconfidence([l(4, 20, 40, 72)]), /luck/);
   assert.equal(overconfidence([l(4, 28, 40, 72), l(5, 1, 9, 85), l(1, 0, 0, null)]), null, "small gaps and small samples stay quiet");
+});
+
+test("slate view: the Upset Alert's line gives the record on new games first", () => {
+  const test = { all: { games: 75, won: 45 }, new: { games: 12, won: 4 } };
+  const line = (t) => V.alertLine({ team: "TOR", count: 9, total: 13, test: t });
+  assert.equal(line(test), "9 of 13 stats back TOR. On new games, alerts have won 4 of 12.");
+  assert.equal(line({ ...test, new: { games: 0, won: 0 } }), "9 of 13 stats back TOR. In past games, alerts won 45 of 75.");
+  assert.equal(line(null), "9 of 13 stats back TOR.");
 });

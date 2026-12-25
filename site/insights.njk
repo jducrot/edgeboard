@@ -23,7 +23,7 @@ navCurrent: insights
 
   <h3>How to use this on a game card</h3>
   <ul class="fact-list">
-    <li><strong>Find the underdog and the spread.</strong> If a card says "Market: CLE by 3.5" under its win bar, DAL is the underdog, and underdogs at 3.5 points usually win about {{ p.usualAt35 }} of the time. That is the number a signal has to beat.</li>
+    <li><strong>Find the underdog and the spread.</strong> If a card says "CLE by 3.5" under its win chances, DAL is the underdog, and underdogs at 3.5 points usually win about {{ p.usualAt35 }} of the time. That is the number a signal has to beat.</li>
     {% if p.record %}<li><strong>Look for stats that back the underdog.</strong> Say the Record row, under Full stats, shows DAL with the better record. That is "Better record this season" backing the underdog. Past underdogs in that spot won {{ p.record.won }} of {{ p.record.games }} games, against {{ p.record.usual }} usual at their spreads ({{ p.record.standing | lower }}).</li>{% endif %}
     <li><strong>Read "Stats vs the line."</strong> If that number names DAL, the stats back the underdog, and past underdogs in that spot won {{ p.lineCheckDog.won }} of {{ p.lineCheckDog.games }}, against {{ p.lineCheckDog.usual }} usual. If it names CLE, the underdog won only {{ p.lineCheckFavorite.won }}. Cards repeat this history under "Why the stats lean", unless they show an Upset Alert.</li>
     <li><strong>Count the stats backing the underdog.</strong> The second chart below shows how often underdogs won depending on how many of the card's {{ p.statCount }} stats backed them. The list of those stats is under "How to read these tables".</li>

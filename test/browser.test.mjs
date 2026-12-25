@@ -79,8 +79,9 @@ test("a pick is saved in place, updated, and changes since it are flagged", asyn
   assert.equal(url.pathname, game.path, "stays on the slate");
   assert.equal(url.hash, `#pick-${game.gameId}`, "returns to the game's card");
   const pick = page.locator(`#pick-${game.gameId}`);
-  assert.match(await pick.locator(".your-pick").textContent(), /^Your pick: [^0-9]+, confidence 4\.$/);
-  assert.match(await pick.locator(".muted").first().textContent(), /^Test: home team has the rest edge /);
+  assert.match(await pick.locator(".your-pick").textContent(), /^Your pick: [^0-9]+$/);
+  assert.match(await pick.locator(".confidence-check").textContent(), /^Confidence 4\./);
+  assert.match(await page.locator(`#game-${game.gameId} .my-reasoning`).textContent(), /^Test: home team has the rest edge /, "your reasoning sits with the form that changes it");
   const details = page.locator(`#game-${game.gameId} details.game-details`);
   assert.equal(await details.locator(":scope > summary").textContent(), "Change your pick");
   assert.equal(await details.evaluate((d) => d.open), false, "details start collapsed");
@@ -94,7 +95,7 @@ test("a pick is saved in place, updated, and changes since it are flagged", asyn
   await update.locator("textarea").fill("Test update: road team is healthier");
   await update.locator("button[type=submit]").click();
   await page.waitForLoadState("networkidle");
-  assert.match(await pick.locator(".muted").first().textContent(), /^Test update: road team is healthier /);
+  assert.match(await page.locator(`#game-${game.gameId} .my-reasoning`).textContent(), /^Test update: road team is healthier /);
 
   // Simulate news after the pick, then refresh: the line moving (which
   // counts only once a line is posted) and a player who has since left the
@@ -136,11 +137,11 @@ test("quick picks: confidence by arrow keys with a visible focus ring, then one 
   const looks = await form.locator(".pair button").evaluateAll((bs) => bs.map((b) => { const c = getComputedStyle(b); return [c.backgroundColor, c.borderColor, c.color, b.getBoundingClientRect().width].join(); }));
   assert.equal(looks.length, 2);
   assert.equal(looks[0], looks[1], "both team buttons have the same colors and width");
-  assert.match(await form.locator(".pick-away").textContent(), /^Pick [A-Z]+ \S/, "each names its team and what backs it");
+  assert.match(await form.locator(".pick-away").textContent(), /^Pick [A-Z]+/, "each names its team");
   // With a posted line, the confidence check sits above the five buttons.
   const check = form.locator(".confidence-check");
-  if (/Market: [A-Z]/.test(await page.locator(`#game-${gameId} .win-source`).textContent())) {
-    assert.match(await check.textContent(), /^Confidence check: .*fits? a 1\. Go higher only if/);
+  if (/^[A-Z]+ by /.test(await page.locator(`#game-${gameId} .win-source`).textContent())) {
+    assert.match(await check.textContent(), /^Confidence check: [A-Z]+ fits a [1-5], [A-Z]+ fits a [1-5]\.$/);
     assert.ok((await check.boundingBox()).y < (await form.locator(".seg").boundingBox()).y, "read before choosing");
   } else assert.equal(await check.count(), 0, "no check without a line");
   // Without a confidence, the browser refuses to send it.
@@ -161,8 +162,9 @@ test("quick picks: confidence by arrow keys with a visible focus ring, then one 
   await page.waitForLoadState("networkidle");
   assert.equal(new URL(page.url()).hash, `#pick-${gameId}`, "returns to the card");
   const pick = page.locator(`#pick-${gameId}`);
-  assert.match(await pick.locator(".your-pick").textContent(), /^Your pick: .+, confidence 4\.$/);
-  assert.match(await pick.locator(".muted").first().textContent(), /^Quick pick: /);
+  assert.match(await pick.locator(".your-pick").textContent(), /^Your pick: .+$/);
+  assert.match(await pick.locator(".confidence-check").textContent(), /^Confidence 4\./);
+  assert.match(await page.locator(`#game-${gameId} .my-reasoning`).textContent(), /^Quick pick: /);
   await page.close();
 });
 
@@ -1054,4 +1056,38 @@ test("slate structure: forms named by their game, no skipped headings, required 
   }
   await page.close();
   if (!checked) return t.skip("no open games to check the confidence buttons on");
+});
+
+test("slate cards stay short, and set their numbers in the app's own font", async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const outside = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith(server.base)) outside.push(r.url());
+  });
+  let cards = 0;
+  for (const p of await slatePaths(server)) {
+    await page.goto(server.base + p, { waitUntil: "networkidle" });
+    // What a card says before anything is opened. The refresh cut a full
+    // card from about 250 words to 140, and this keeps it there.
+    const counts = await page.locator(".card-pre").evaluateAll((els) =>
+      els.map((c) => {
+        const face = c.cloneNode(true);
+        face.querySelectorAll(".disclosures, details > :not(summary), svg").forEach((e) => e.remove());
+        return { id: c.id, words: face.innerHTML.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length };
+      }),
+    );
+    for (const c of counts) assert.ok(c.words <= 150, `${p} ${c.id}: ${c.words} words, over 150`);
+    if (!counts.length) continue;
+    cards += counts.length;
+    const font = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return { loaded: [...document.fonts].some((f) => f.status === "loaded"), score: getComputedStyle(document.querySelector(".score")).fontFamily, name: getComputedStyle(document.querySelector(".brand a")).fontFamily };
+    });
+    assert.ok(font.loaded, "the font loads under the Content-Security-Policy");
+    assert.match(font.score, /Sofia Sans Extra Condensed/);
+    assert.doesNotMatch(font.name, /Sofia/, "the name in the header is never restyled");
+  }
+  await page.close();
+  assert.deepEqual(outside, [], "nothing is fetched from outside the app");
+  if (!cards) return t.skip("no pregame cards on the current slates");
 });

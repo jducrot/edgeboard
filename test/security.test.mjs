@@ -72,9 +72,15 @@ test("forms from other websites are refused; the app's own are accepted", async 
 });
 
 test("browser safety rules are sent with every response", async () => {
-  for (const p of ["/review/", "/insights/", "/styles.css", "/export.csv", "/no-such-page/"]) {
+  for (const p of ["/review/", "/insights/", "/styles.css", "/fonts/sofia-sans-extra-condensed.woff2", "/export.csv", "/no-such-page/"]) {
     const { headers } = await request(server, p);
-    assert.match(headers["content-security-policy"] ?? "", /default-src 'none'/, p);
+    // The whole policy, word for word: fonts and styles only from the app
+    // itself, and nothing that lets a script run.
+    assert.equal(
+      headers["content-security-policy"],
+      "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      p,
+    );
     assert.match(headers["content-security-policy"] ?? "", /frame-ancestors 'none'/, p);
     assert.equal(headers["x-frame-options"], "DENY", p);
     assert.equal(headers["x-content-type-options"], "nosniff", p);

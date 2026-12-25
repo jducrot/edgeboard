@@ -36,6 +36,7 @@ import {
   boardGroup,
   trendWord,
   minutesTile,
+  alertLine,
   confidenceCheck,
   confidenceVerdict,
 } from "../../lib/slateview.mjs";
@@ -579,17 +580,9 @@ function cardView({ g, odds, check, lcView, minutes, study, myRow, awayInj, home
   const basis = pickBasis({ marketHome, statsHome, alertSide });
   const fit = confidenceCheck({ abbr, marketHome, usualDogPct: study?.usualAt && marketHome ? study.usualAt(Math.abs(marketHome)) : null, win });
   const haveMinutes = Number.isFinite(minutes.away?.missing) && Number.isFinite(minutes.home?.missing);
-  const minutesText = haveMinutes ? `${abbr.away} ${Math.round(minutes.away.missing)} · ${abbr.home} ${Math.round(minutes.home.missing)}` : null;
+  const minutesText = haveMinutes ? `${abbr.away} ${Math.round(minutes.away.missing)}, ${abbr.home} ${Math.round(minutes.home.missing)}` : null;
 
-  const tiles = [
-    potential
-      ? { label: "Upset Potential (stat)", big: `${potential.dog} ${potential.pct}%`, small: `${potential.tier}${potential.market != null ? ` · market says ${potential.market}%` : ""}` }
-      : { label: "Upset Potential (stat)", big: "Not available", small: "needs a posted spread" },
-    svl
-      ? { label: "Stats vs the line", big: svl.big, small: svl.small }
-      : { label: "Stats vs the line", big: "Not available", small: "needs a line and both teams' stats" },
-    minutesTile({ abbr, minutes, listedOut: { away: outCount(awayInj), home: outCount(homeInj) } }),
-  ];
+  // Only numbers that exist: a game with no line simply shows fewer.
   const trend = study?.trendNow
     ? { away: trendWord(study.trendNow({ teamId: g.away.id, dateUtc: g.dateUtc })), home: trendWord(study.trendNow({ teamId: g.home.id, dateUtc: g.dateUtc })) }
     : null;
@@ -597,36 +590,38 @@ function cardView({ g, odds, check, lcView, minutes, study, myRow, awayInj, home
     trend?.away && trend?.home
       ? {
           label: "Trend, last 10 vs season",
-          big: `${abbr.away} ${trend.away.word} · ${abbr.home} ${trend.home.word}`,
-          small: `${abbr.away} ${signed1(trend.away.gap)} · ${abbr.home} ${signed1(trend.home.gap)} points a game`,
+          big: trend.away.word === trend.home.word ? `Both ${trend.away.word}` : `${abbr.away} ${trend.away.word}, ${abbr.home} ${trend.home.word}`,
+          small: `${abbr.away} ${signed1(trend.away.gap)}, ${abbr.home} ${signed1(trend.home.gap)} a game`,
         }
       : null;
-  // With an Upset Alert the banner already gives the stat count, so the
-  // fourth tile shows the trend instead.
-  if (lcView && !(alert && trendTile)) {
-    tiles.push({ label: "Stats backing", big: `${abbr.away} ${lcView.away.counted} · ${abbr.home} ${lcView.home.counted}`, small: `of ${lcView.away.total}, many overlap` });
-  } else {
-    tiles.push(trendTile ?? { label: "Trend, last 10 vs season", big: "Not available", small: "needs lineup history" });
-  }
+  const tiles = [
+    potential && { label: "Upset Potential (stat)", big: `${potential.dog} ${potential.pct}%`, small: `${potential.tier}${potential.market != null ? `. Market says ${potential.market}%` : ""}` },
+    svl && { label: "Stats vs the line", big: svl.big, small: svl.small },
+    minutesTile({ abbr, minutes, listedOut: { away: outCount(awayInj), home: outCount(homeInj) } }),
+    // With an Upset Alert the alert already gives the stat count, so the
+    // last number is the trend instead.
+    lcView && !(alert && trendTile)
+      ? { label: "Stats backing", big: `${abbr.away} ${lcView.away.counted}, ${abbr.home} ${lcView.home.counted}`, small: `of ${lcView.away.total}` }
+      : trendTile,
+  ].filter(Boolean);
 
   const statsSide = statsHome !== null && Math.abs(statsHome) >= 0.25 ? (statsHome > 0 ? "home" : "away") : null;
-  const alertText = alert ? `Upset Alert: ${lcView[alertSide].counted} of ${lcView[alertSide].total} stats back ${alert.team}` : null;
-  const { group, why } = boardGroup({ open: picksOpen(g), alert: Boolean(alert), alertText, marketHome, statsHome, abbr });
+  const { group, why } = boardGroup({ open: picksOpen(g), alert: Boolean(alert), marketHome, statsHome, abbr });
   return {
     abbr,
-    provider: odds?.provider ?? "the sportsbook",
-    move: move ? `Line moved ${move.points} ${move.points === 1 ? "point" : "points"} toward ${abbr[move.toward]} since it opened` : null,
-    alert: alert ? alert.reasons.slice(0, 2).join(" ") : null,
+    when: `${tipTime(g.dateUtc)} ET${move ? `. Line moved ${move.points} toward ${abbr[move.toward]}.` : ""}`,
+    alert: alert ? alertLine({ team: alert.team, count: lcView[alertSide].counted, total: lcView[alertSide].total, test: study?.alertTest }) : null,
     win: win ? { ...win, fav: win.away > win.home ? "away" : win.home > win.away ? "home" : null } : null,
-    market: fav ? `Market: ${marginText(marketHome, abbr)}.` : Number.isFinite(marketHome) ? "Market: even." : "No spread posted yet.",
+    market: Number.isFinite(marketHome) ? `${fav ? marginText(marketHome, abbr) : "Even line"}, from ${odds?.provider ?? "the sportsbook"}.` : "No line yet.",
     tiles,
-    bottomLine: bottomLine({ abbr, marketHome, statsHome, win, signals, potentialPct: potential?.pct ?? null }),
+    bottomLine: Number.isFinite(marketHome) ? bottomLine({ abbr, marketHome, statsHome, win, signals }) : null,
     confidence: fit?.text ?? null,
-    confidenceVerdict: myRow ? confidenceVerdict(fit, myRow.pick, myRow.confidence) : null,
+    confidenceDetail: fit?.detail ?? null,
+    confidenceVerdict: myRow ? confidenceVerdict(fit, myRow.pick) : null,
     basis: { away: basis.away.join(","), home: basis.home.join(",") },
-    basisText: { away: basisText(basis.away), home: basisText(basis.home) },
-    lean: !check ? "Line check" : statsSide ? `Why the stats lean ${abbr[statsSide]}` : "Why the stats see a toss-up",
-    leanPreview: check ? "13 stats and how the number is built" : "needs a posted spread",
+    // Without a line or stats there is nothing to weigh, so nothing is said.
+    basisText: basis.away.length + basis.home.length ? { away: basisText(basis.away), home: basisText(basis.home) } : null,
+    lean: !check ? "About the confidence check" : statsSide ? `Why the stats lean ${abbr[statsSide]}` : "Why the stats see a toss-up",
     injPreview: `${abbr.away} ${outCount(awayInj) || "none"} out, ${abbr.home} ${outCount(homeInj) || "none"} out`,
     board: {
       group,
