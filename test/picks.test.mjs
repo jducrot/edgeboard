@@ -94,6 +94,27 @@ async function boardGames(server, slatePath) {
   return [...body.matchAll(/<input type="checkbox" name="game" value="(\d+)"/g)].map((m) => m[1]);
 }
 
+test("changing a pick that already has a result is refused with the reason, not dropped", async (t) => {
+  if (!game) return t.skip("no games open for picks on the current slates");
+  deletePicks(game.gameId);
+  const server = await startServer(sandbox);
+  try {
+    assert.equal((await postForm(server, "/predict", pickForm("Saved before the result"))).status, 303);
+    const [row] = picksFor(game.gameId);
+    // The game is graded while the change is being saved.
+    const db = new Database(path.join(sandbox.data, "edgeboard.db"));
+    db.prepare("UPDATE predictions SET reconciled_at_utc = ?, pick_correct = 1 WHERE id = ?").run(new Date().toISOString(), row.id);
+    db.close();
+    const res = await postForm(server, "/predict/update", { ...pickForm("Changed after the result"), predictionId: String(row.id) });
+    assert.equal(res.status, 400);
+    assert.match(res.body, /already has a result, so the pick can no longer change/);
+    assert.equal(picksFor(game.gameId)[0].reasoning, "Saved before the result");
+  } finally {
+    deletePicks(game.gameId);
+    await server.stop();
+  }
+});
+
 test("a quick pick from a card saves the side, confidence, a note, and only what really backed it", async (t) => {
   if (!game) return t.skip("no games open for picks on the current slates");
   deletePicks(game.gameId);

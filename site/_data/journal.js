@@ -1,7 +1,7 @@
 // Prediction journal data: grades any finished games first, then returns
 // every prediction with display fields precomputed for the template.
 
-import { getScoreboard } from "../../lib/espn.mjs";
+import { getScoreboard, pastFillIn } from "../../lib/espn.mjs";
 import { trackRecord, overconfidence, promiseAt } from "../../lib/trackrecord.mjs";
 import { gameThreesSwing } from "../../lib/anatomy.mjs";
 import { predictorStudy, SIGNALS } from "../../lib/predictors.mjs";
@@ -181,7 +181,8 @@ function snapshotSummary(json) {
 
 /**
  * The computed retrospective: your pick against the market's pick and the
- * result, plus how the game was actually decided.
+ * result, plus how the game was actually decided. `complete` is false when
+ * the game's details could not be read, so the caller asks again next time.
  */
 async function generateAutoRetro(p) {
   const winMargin = Math.abs(p.final_home_score - p.final_away_score);
@@ -214,15 +215,17 @@ async function generateAutoRetro(p) {
     }
   }
 
+  let complete = false;
   try {
     const recap = await getGameRecap(p.game_id);
+    complete = Boolean(recap?.complete) || pastFillIn(p.game_date_et);
     if (recap?.analysis) items.push(recap.analysis);
     for (const f of recap?.factors ?? []) items.push(`Factor: ${f}`);
     for (const s of recap?.surprise ?? []) items.push(s);
   } catch {
-    // Recap is enrichment.
+    // Recap is enrichment, and tried again on the next build.
   }
-  return items;
+  return { items, complete };
 }
 
 // Bump when the generated content gets smarter or changes shape, so
@@ -247,9 +250,10 @@ export default async function () {
   for (const p of rows) {
     if (p.reconciled_at_utc !== null && (!p.auto_retro || (p.retro_gen ?? 0) < RETRO_GEN)) {
       try {
-        const items = await generateAutoRetro(p);
-        p.auto_retro = JSON.stringify(items);
-        saveAutoRetro(p.id, p.auto_retro, RETRO_GEN);
+        const { items, complete } = await generateAutoRetro(p);
+        // An earlier explanation is better than a new one with gaps.
+        if (complete || !p.auto_retro) p.auto_retro = JSON.stringify(items);
+        if (complete) saveAutoRetro(p.id, p.auto_retro, RETRO_GEN);
       } catch {
         // Try again next build.
       }

@@ -573,7 +573,7 @@ async function handleUpdate(form, res) {
   if (gameError) return fail(gameError);
 
   const snapshot = await buildSnapshot(game, slateDate);
-  updatePrediction(id, {
+  const saved = updatePrediction(id, {
     pick,
     pickTeam: pick === "home" ? game.home.abbreviation : game.away.abbreviation,
     predictedMargin: values.predictedMargin,
@@ -582,6 +582,7 @@ async function handleUpdate(form, res) {
     lineAtPrediction: snapshot.odds?.details ?? null,
     snapshotJson: JSON.stringify(snapshot),
   });
+  if (!saved) return fail("This game already has a result, so the pick can no longer change. Your earlier pick is kept.");
 
   // Saved either way; if the refresh fails, the page notice explains.
   await rebuildAfterChange().catch(logRefreshFailure);
