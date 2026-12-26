@@ -504,6 +504,8 @@ red error text:
   "No data yet" page, and tries again when you load a page.
 - **A refresh fails.** One line explains why, and the last pages built
   stay up.
+- **Part of a page is missing.** If that is because something broke, the
+  terminal says so once, in a line that starts with "Left out of".
 
 Set `EDGEBOARD_DEBUG=1` to also print full technical details.
 
@@ -536,7 +538,8 @@ repository of your own (for example `edgeboard-picks`). The live database
 is never shared. Each pick is also kept as one small file in a copy of that
 repository at `data/sync`. Every time EdgeBoard refreshes, it pulls picks
 from your other computer, adds them, writes out any picks saved or changed
-here, and pushes them. Results are not synced: each computer grades picks
+here, and pushes them. Saving a pick shows it right away and syncs in the
+background, so a slow GitHub never holds you up. Results are not synced: each computer grades picks
 from ESPN by itself, so a pick made on the Mac shows up graded on the PC.
 
 **Set up each computer once,** starting with the one that already has your
@@ -570,6 +573,11 @@ How it behaves:
 - **Offline is fine.** Picks save locally and go out on the next refresh
   with internet. If GitHub cannot be reached or needs you to sign in
   again, the terminal says so once, in plain words.
+- **If you quit right after saving,** the pick is safe on this computer and
+  goes out on the next refresh. The same is true of a sync that was cut
+  off: the next one finishes it.
+- **A damaged pick file is skipped, never fatal.** The terminal names the
+  file and what is wrong with it, and every other pick still syncs.
 - **Without `data/sync`, nothing changes.** Sync is off until you clone.
 - Commits are made as "EdgeBoard", so your email never lands in the
   history.

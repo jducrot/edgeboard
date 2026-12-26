@@ -47,3 +47,39 @@ test("an export that fails says so, and the server keeps running", async () => {
   }
   assert.equal((await request(server, "/export.csv")).status, 200, "and it works again afterwards");
 });
+
+test("a part of a page that breaks is named in the terminal, once, and the page still works", async () => {
+  // Lineup history that answers with an error, as a bug in the app would.
+  const broken = await makeSandbox({ withHistory: false });
+  const db = new Database(path.join(broken.data, "history.db"));
+  db.exec("CREATE VIEW team_box AS SELECT no_such_function(1) AS event_id");
+  db.exec(`CREATE TABLE games (event_id TEXT PRIMARY KEY, season INTEGER, season_type INTEGER, date_utc TEXT, home_id TEXT, away_id TEXT,
+    home_score INTEGER, away_score INTEGER, home_line REAL, lineups_done INTEGER DEFAULT 0, box_done INTEGER DEFAULT 0, open_line REAL, open_done INTEGER DEFAULT 0);
+    INSERT INTO games VALUES ('1', 2027, 2, '2026-11-01T00:00Z', '1', '2', 101, 100, 2.5, 1, 1, 2.5, 1)`);
+  db.close();
+  const app = await startServer(broken);
+  try {
+    assert.equal((await request(app, "/insights/")).status, 200);
+    assert.equal((await postForm(app, "/refresh", {})).status, 303);
+    const lines = app.log().split("\n").filter((l) => /^Left out of the Insights page/.test(l));
+    assert.equal(lines.length, 1, `said once, not on every refresh:\n${app.log()}`);
+    assert.match(lines[0], /no_such_function/, "with the reason");
+    assert.ok(!/^\s+at /m.test(app.log()), "and no stack trace");
+  } finally {
+    await app.stop();
+    await broken.cleanup();
+  }
+});
+
+test("missing downloads and an empty history are normal, so nothing is reported", async () => {
+  const fresh = await makeSandbox({ withHistory: false, emptyCache: true });
+  const app = await startServer(fresh, { failUrls: "/summary|/gamelog|/roster" });
+  try {
+    assert.equal((await request(app, "/review/")).status, 200);
+    assert.equal((await request(app, "/insights/")).status, 200);
+    assert.ok(!/Left out of/.test(app.log()), app.log());
+  } finally {
+    await app.stop();
+    await fresh.cleanup();
+  }
+});

@@ -296,7 +296,7 @@ test("lineups: one built around a failed download is not reused", async () => {
 });
 
 test("odd ESPN ids never reach a download address", async () => {
-  const { getAthleteGamelog, getOdds } = await import("../lib/espn.mjs");
+  const { getAthleteGamelog, getOdds, getTeamCompletedGames, getTeamRosterIds } = await import("../lib/espn.mjs");
   const realFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
@@ -306,6 +306,8 @@ test("odd ESPN ids never reach a download address", async () => {
   try {
     await assert.rejects(getAthleteGamelog("../../teams/1"), /Not an ESPN athlete id/);
     assert.equal(await getOdds("1/../../x"), null);
+    await assert.rejects(getTeamCompletedGames("1/../../news"), /Not an ESPN team id/);
+    assert.equal(await getTeamRosterIds("1?x="), null);
     assert.equal(calls, 0, "nothing was downloaded");
   } finally {
     globalThis.fetch = realFetch;

@@ -6,6 +6,7 @@ import { trackRecord, overconfidence, promiseAt } from "../../lib/trackrecord.mj
 import { gameThreesSwing } from "../../lib/anatomy.mjs";
 import { predictorStudy, SIGNALS } from "../../lib/predictors.mjs";
 import * as R from "../../lib/reviewview.mjs";
+import { leftOut } from "../../lib/problems.mjs";
 
 /** The track record, worded and formatted for the Review page. */
 function trackView(t, { signalSides = null, retros }) {
@@ -20,8 +21,8 @@ function trackView(t, { signalSides = null, retros }) {
     let threes = null;
     try {
       threes = gameThreesSwing(p.gameId, p.pick);
-    } catch {
-      // No lineup history: the shooting check is left out.
+    } catch (e) {
+      leftOut("Review's shooting check", e);
     }
     return { low: comebackLow(retros.get(p.id)), threes };
   };
@@ -134,7 +135,8 @@ async function reconcilePending() {
     let games;
     try {
       games = await getScoreboard(d);
-    } catch {
+    } catch (e) {
+      leftOut("grading your picks", e);
       continue;
     }
     for (const p of pending.filter((x) => x.game_date_et.replaceAll("-", "") === d)) {
@@ -222,7 +224,8 @@ async function generateAutoRetro(p) {
     if (recap?.analysis) items.push(recap.analysis);
     for (const f of recap?.factors ?? []) items.push(`Factor: ${f}`);
     for (const s of recap?.surprise ?? []) items.push(s);
-  } catch {
+  } catch (e) {
+    leftOut("Review's game explanations", e);
     // Recap is enrichment, and tried again on the next build.
   }
   return { items, complete };
@@ -254,8 +257,8 @@ export default async function () {
         // An earlier explanation is better than a new one with gaps.
         if (complete || !p.auto_retro) p.auto_retro = JSON.stringify(items);
         if (complete) saveAutoRetro(p.id, p.auto_retro, RETRO_GEN);
-      } catch {
-        // Try again next build.
+      } catch (e) {
+        leftOut("Review's game explanations", e); // Tried again next build.
       }
     }
   }
@@ -298,7 +301,8 @@ export default async function () {
     usualAt = study.usualAt;
     lineModel = study.lineModel;
     signalSides = study.signalSides;
-  } catch {
+  } catch (e) {
+    leftOut("Review's comparison with past games", e);
     // Without lineup history, the underdog comparison is left out, and the
     // stats side falls back to the fixed weights.
   }

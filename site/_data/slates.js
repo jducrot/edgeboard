@@ -12,6 +12,7 @@ import {
   slateDateEt,
 } from "../../lib/espn.mjs";
 import { listPredictions } from "../../lib/db.mjs";
+import { leftOut, orNull } from "../../lib/problems.mjs";
 import { playerImpact } from "../../lib/impact.mjs";
 import { getGameRecap } from "../../lib/recap.mjs";
 import { teamStarters } from "../../lib/starters.mjs";
@@ -113,7 +114,7 @@ function ordinal(n) {
 async function leagueRankings(teamIds) {
   const rows = (
     await Promise.all(
-      teamIds.map(async (id) => ({ id, a: await teamAnalytics(id).catch(() => null) })),
+      teamIds.map(async (id) => ({ id, a: await teamAnalytics(id).catch(orNull("the league ranks")) })),
     )
   ).filter((r) => r.a);
   const ranks = new Map(rows.map((r) => [r.id, { of: rows.length }]));
@@ -452,7 +453,8 @@ async function injuryView(teamName, teamId, items) {
       if (i.athleteId) {
         try {
           impact = await playerImpact(i.athleteId, teamId);
-        } catch {
+        } catch (e) {
+          leftOut("a card's injury impact", e);
           // Enrichment is best effort; the card still shows the basics.
         }
       }
@@ -702,7 +704,8 @@ export default async function () {
       cohesionStudy = cohesionBacktest(idx);
       study = predictorStudy();
     }
-  } catch {
+  } catch (e) {
+    leftOut("the cards' research notes", e);
     // Research notes are context; cards build without them.
   }
 
@@ -722,7 +725,7 @@ export default async function () {
       const emptyInj = (team) => ({ teamName: team.displayName, count: 0, all: [] });
       const [odds, recap, awayInjView, homeInjView] = await Promise.all([
         getOdds(g.id),
-        isFinal ? getGameRecap(g.id).catch(() => null) : null,
+        isFinal ? getGameRecap(g.id).catch(orNull("a finished game's recap")) : null,
         isFinal
           ? emptyInj(g.away)
           : injuryView(g.away.displayName, g.away.id, injuries.get(g.away.id) ?? []),
@@ -745,10 +748,10 @@ export default async function () {
         let awayTs;
         let homeTs;
         [awayStats, homeStats, awayTs, homeTs] = await Promise.all([
-          teamAnalytics(g.away.id).catch(() => null),
-          teamAnalytics(g.home.id).catch(() => null),
-          teamStarters(g.away.id).catch(() => null),
-          teamStarters(g.home.id).catch(() => null),
+          teamAnalytics(g.away.id).catch(orNull("a card's team stats")),
+          teamAnalytics(g.home.id).catch(orNull("a card's team stats")),
+          teamStarters(g.away.id).catch(orNull("a card's lineups")),
+          teamStarters(g.home.id).catch(orNull("a card's lineups")),
         ]);
         const awayR = reconcileStartersAndInjuries(awayTs, awayInjView);
         const homeR = reconcileStartersAndInjuries(homeTs, homeInjView);
@@ -832,7 +835,7 @@ export default async function () {
 
       return {
         recap,
-        upsetShooting: isFinal && odds ? await closingFavorite(odds, g).then((fav) => upsetShootingLine(g, fav)).catch(() => null) : null,
+        upsetShooting: isFinal && odds ? await closingFavorite(odds, g).then((fav) => upsetShootingLine(g, fav)).catch(orNull("a finished game's shooting line")) : null,
         isFinal,
         notPlayed: g.statusState === "off",
         myPick: myRow ? pickView(myRow, g) : null,

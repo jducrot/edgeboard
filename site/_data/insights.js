@@ -6,6 +6,7 @@ import { predictorStudy, verdicts, BREAK_EVEN, SIGNALS, TREND_BAR, ALERT_STATS }
 import { upsetAnatomy } from "../../lib/anatomy.mjs";
 import { COMBO_SINCE, COMBO_MIN } from "../../lib/watchlist.mjs";
 import * as V from "../../lib/insightview.mjs";
+import { leftOut } from "../../lib/problems.mjs";
 
 function anatomySection() {
   const a = upsetAnatomy();
@@ -395,7 +396,8 @@ export default function () {
     if (index.gamesCovered === 0) return { cohesion: null, predictors: null };
     const study = predictorStudy();
     return { cohesion: cohesionSection(index, study), predictors: predictorSection(study), anatomy: anatomySection() };
-  } catch {
+  } catch (e) {
+    leftOut("the Insights page", e);
     return { cohesion: null, predictors: null };
   }
 }
