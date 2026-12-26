@@ -202,3 +202,45 @@ test("the board's bulk pick skips games without a line, and refuses an empty or 
     await server.stop();
   }
 });
+
+test("a pick that finishes saving after the scheduled start is refused, from every form", async (t) => {
+  if (!game) return t.skip("no games open for picks on the current slates");
+  const threeDays = 3 * 24 * 60 * 60 * 1000;
+  // The odds answer slowly, and the game's start passes before they do.
+  const slowStart = async () => {
+    await fs.rm(sandbox.cache, { recursive: true, force: true });
+    return startServer(sandbox, { slowUrls: "/odds", clockJumpMs: threeDays });
+  };
+  const refused = (res, where) => {
+    assert.equal(res.status, 400, `${where}: ${res.body.slice(0, 200)}`);
+    assert.match(res.body, /scheduled start time has passed/, where);
+  };
+  deletePicks(game.gameId);
+  let server = await slowStart();
+  try {
+    const quick = [["gameId", game.gameId], ["slateDate", game.slateDate], ["confidence", "3"]];
+    const [form, card, board] = await Promise.all([
+      postForm(server, "/predict", pickForm("Saved a moment too late")),
+      postForm(server, "/predict/quick", [...quick, ["from", "card"], ["pick", "home"]]),
+      postForm(server, "/predict/quick", [...quick, ["from", "board"], ["game", game.gameId]]),
+    ]);
+    refused(form, "the form");
+    refused(card, "a card's quick pick");
+    refused(board, "the board");
+    assert.equal(picksFor(game.gameId).length, 0);
+  } finally {
+    await server.stop();
+  }
+  server = await startServer(sandbox);
+  assert.equal((await postForm(server, "/predict", pickForm("Saved in good time"))).status, 303);
+  await server.stop();
+  const [row] = picksFor(game.gameId);
+  server = await slowStart();
+  try {
+    refused(await postForm(server, "/predict/update", { ...pickForm("Changed too late"), predictionId: String(row.id) }), "a change");
+    assert.equal(picksFor(game.gameId)[0].reasoning, "Saved in good time");
+  } finally {
+    await server.stop();
+    deletePicks(game.gameId);
+  }
+});

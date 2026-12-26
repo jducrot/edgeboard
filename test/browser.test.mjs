@@ -867,8 +867,8 @@ test("keyboard: Tab reaches every control, with a visible, contrasting, uncovere
 test("error pages: the same header, navigation, and skip link as every page, and no axe violations", async () => {
   // The stylesheet exists once the first build has finished.
   await request(server, "/review/");
-  const responses = [await request(server, "/no-such-page"), await postForm(server, "/predict", { gameId: "1", slateDate: "20260101", pick: "home", reasoning: "" })];
-  assert.deepEqual(responses.map((r) => r.status), [404, 400]);
+  const responses = [await request(server, "/no-such-page"), await postForm(server, "/predict", { gameId: "1", slateDate: "20260101", pick: "home", reasoning: "" }), await postForm(server, "/retro", { predictionId: "1", notes: "x".repeat(70_000) })];
+  assert.deepEqual(responses.map((r) => r.status), [404, 400, 413]);
   for (const scheme of ["light", "dark"]) {
     const context = await browser.newContext({ bypassCSP: true, colorScheme: scheme, viewport: { width: 320, height: 640 } });
     const page = await context.newPage();

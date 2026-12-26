@@ -36,6 +36,7 @@ import { backupPicks } from "./lib/backup.mjs";
 import { picksCsv } from "./lib/export.mjs";
 import { CACHE_DIR, DATA_DIR, OUT_DIR, ROOT } from "./lib/paths.mjs";
 import { syncPicks } from "./lib/picksync.mjs";
+import { loadPages } from "./lib/pages.mjs";
 import { openBrowser } from "./lib/open-browser.mjs";
 import { cleanBasis, favoriteSide, quickReasoning } from "./lib/slateview.mjs";
 
@@ -80,21 +81,16 @@ const OFFLINE_RETRY_MS = 60 * 1000;
 // the pages already built.
 const WAIT_FOR_BUILD_MS = 3000;
 
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon",
-  ".png": "image/png",
-  ".txt": "text/plain; charset=utf-8",
-  ".woff2": "font/woff2",
-};
-
 /* ------------------------------- building ------------------------------- */
 
 let lastBuiltAt = 0;
 let lastBackupAt = 0;
 let lastPrunedAt = 0;
+let lastCheckedAt = 0; // When ESPN was last asked whether it answers.
+
+// What visitors see: the pages of the last finished build, never a file
+// that a build is still writing.
+let pages = await loadPages(OUT);
 
 // Connection status, kept across restarts so the footer can say when data
 // was last really downloaded, even if the app starts offline.
@@ -135,21 +131,45 @@ async function espnReachable() {
   }
 }
 
-async function doBuild() {
+/** Bring in picks from your other computer, and send out picks saved here. */
+async function syncNow() {
+  const synced = await syncPicks({ online: !status.offline });
+  if (synced?.imported) console.log(`Pick sync: ${synced.imported} ${synced.imported === 1 ? "pick" : "picks"} from your other computer.`);
+  return synced;
+}
+
+/**
+ * After a save: show it right away, and let GitHub take its time. The
+ * pages are built again only if a pick came in from your other computer.
+ */
+async function rebuildAfterSave() {
+  await rebuildAfterChange().catch(logRefreshFailure);
+  syncNow()
+    .then((synced) => (synced?.imported ? rebuildAfterChange() : null))
+    .catch(logRefreshFailure);
+}
+
+/**
+ * Build the pages. A full build first checks ESPN and syncs picks. The
+ * build after a save skips both, unless the last check of ESPN is old or
+ * failed, so the page never claims to be current when it is not.
+ */
+async function doBuild({ full }) {
   status.lastAttemptAt = Date.now();
-  const online = await espnReachable();
-  status.offline = !online;
-  if (online) {
-    status.lastOnlineAt = new Date().toISOString();
-    saveStatus();
+  if (full || status.offline || Date.now() - lastCheckedAt > STALE_AFTER_MS) {
+    status.offline = !(await espnReachable());
+    lastCheckedAt = Date.now();
+    if (!status.offline) {
+      status.lastOnlineAt = new Date().toISOString();
+      saveStatus();
+    }
   }
   // Read by site/_data/meta.js for the footer.
   globalThis.edgeboardStatus = { offline: status.offline, lastOnlineAt: status.lastOnlineAt };
 
-  // Picks from your other computer come in before the pages are built, and
-  // picks saved here go out. Does nothing unless data/sync is set up.
-  const synced = await syncPicks({ online });
-  if (synced?.imported) console.log(`Pick sync: ${synced.imported} ${synced.imported === 1 ? "pick" : "picks"} from your other computer.`);
+  // Picks from your other computer come in before the pages are built.
+  // Does nothing unless data/sync is set up.
+  if (full) await syncNow();
 
   // Offline, the build still runs: expired cached data is used where it
   // exists, and the page notice says so.
@@ -161,6 +181,7 @@ async function doBuild() {
     const elev = new Eleventy("site", OUT, { quietMode: true });
     elev.logger.overrideLogger({ log: capture, info: capture, warn: capture, error: capture, debug: capture });
     await elev.write();
+    pages = await loadPages(OUT);
     built = true;
   } catch (e) {
     status.buildFailed = true;
@@ -176,7 +197,7 @@ async function doBuild() {
   );
   // Clean the cache only after a build with live data, never before one:
   // offline, those old files are what keeps the app working.
-  if (online && Date.now() - lastPrunedAt > PRUNE_EVERY_MS) prune();
+  if (!status.offline && Date.now() - lastPrunedAt > PRUNE_EVERY_MS) prune();
 }
 
 /** One plain sentence about why a refresh failed. */
@@ -241,8 +262,7 @@ function syncHistoryInBackground() {
     );
 }
 
-const pagesExist = () =>
-  fs.access(path.join(OUT, "review", "index.html")).then(() => true, () => false);
+const pagesExist = () => pages.has("/review/index.html");
 
 /** Before serving a page: refresh if stale, without leaving the tab blank. */
 async function ensureFresh() {
@@ -258,7 +278,7 @@ async function ensureFresh() {
   const build = (builds.current() ?? rebuild()).catch((e) => {
     console.error("Refresh failed; showing the last pages built:", e.message ?? e);
   });
-  if (await pagesExist()) {
+  if (pagesExist()) {
     await Promise.race([build, new Promise((r) => setTimeout(r, WAIT_FOR_BUILD_MS))]);
   } else {
     await build;
@@ -384,8 +404,11 @@ ${items?.length ? `<ul>\n${items.map((i) => `<li>${esc(i)}</li>`).join("\n")}\n<
 </html>`;
 }
 
+// Pages show your picks, so the browser is told not to keep copies.
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
+
 function sendError(res, status, title, body, backHref = "/", backLabel = "Back to the slate") {
-  res.writeHead(status, { "content-type": "text/html; charset=utf-8" });
+  res.writeHead(status, HTML_HEADERS);
   res.end(messagePage(title, body, backHref, backLabel));
 }
 
@@ -396,18 +419,23 @@ function redirect(res, location) {
 
 /* ------------------------------ body parsing ----------------------------- */
 
+const MAX_FORM_BYTES = 64 * 1024;
+// Past this, the sender is cut off instead of being read to the end.
+const MAX_IGNORED_BYTES = 10 * 1024 * 1024;
+
+/** The submitted form as text, or null when it is too long to accept. */
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on("data", (c) => {
       size += c.length;
-      if (size > 64 * 1024) {
-        reject(new Error("Request body too large"));
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
+      if (size <= MAX_FORM_BYTES) return chunks.push(c);
+      // Nothing more is kept, but the rest is still read: a browser shows
+      // the answer only once it has finished sending.
+      chunks.length = 0;
+      resolve(null);
+      if (size > MAX_IGNORED_BYTES) req.destroy();
     });
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
@@ -453,14 +481,16 @@ function parsePickForm(form) {
   return { values };
 }
 
+// Checked when a form arrives, and again right before saving: the lookups
+// in between can take long enough for the game to start.
+const PICKS_CLOSED = "This game has started, or its scheduled start time has passed. Picks close at the scheduled start.";
+
 /** The game as it stands right now, or an error if it cannot be picked. */
 async function pickableGame(gameId, slateDate) {
   const games = await getScoreboard(slateDate);
   const game = games.find((g) => g.id === gameId);
   if (!game) return { error: "Could not find that game on the slate." };
-  if (!picksOpen(game)) {
-    return { error: "This game has started, or its scheduled start time has passed. Picks close at the scheduled start." };
-  }
+  if (!picksOpen(game)) return { error: PICKS_CLOSED };
   return { game };
 }
 
@@ -538,6 +568,7 @@ async function handlePredict(form, res) {
   // back to back, so no other request can run between them.
   const raced = existingPick();
   if (raced) return answerExisting(raced);
+  if (!picksOpen(game)) return fail(PICKS_CLOSED);
   insertPrediction({
     gameId,
     gameDateEt: toEtDateString(game.dateUtc),
@@ -552,7 +583,7 @@ async function handlePredict(form, res) {
   });
 
   // Saved either way; if the refresh fails, the page notice explains.
-  await rebuildAfterChange().catch(logRefreshFailure);
+  await rebuildAfterSave();
   redirect(res, cardHref(slateDate, gameId));
 }
 
@@ -573,6 +604,7 @@ async function handleUpdate(form, res) {
   if (gameError) return fail(gameError);
 
   const snapshot = await buildSnapshot(game, slateDate);
+  if (!picksOpen(game)) return fail(PICKS_CLOSED);
   const saved = updatePrediction(id, {
     pick,
     pickTeam: pick === "home" ? game.home.abbreviation : game.away.abbreviation,
@@ -585,7 +617,7 @@ async function handleUpdate(form, res) {
   if (!saved) return fail("This game already has a result, so the pick can no longer change. Your earlier pick is kept.");
 
   // Saved either way; if the refresh fails, the page notice explains.
-  await rebuildAfterChange().catch(logRefreshFailure);
+  await rebuildAfterSave();
   redirect(res, cardHref(slateDate, gameId));
 }
 
@@ -638,8 +670,9 @@ async function handleQuick(form, res) {
   // against the line now, since it may have moved since the page was built.
   const basis = cleanBasis([...cleanBasis(form.get(`basis-${pick}`)).filter((b) => b !== "market"), ...(favorite === pick ? ["market"] : [])].join(","));
   if (existing()) return answerExisting(existing());
+  if (!picksOpen(game)) return fail(PICKS_CLOSED, back, "Back to the game");
   saveQuick(game, pick, confidence, quickReasoning(basis, { underdog: Boolean(favorite) && favorite !== pick }), snapshot, { from: "card", basis });
-  await rebuildAfterChange().catch(logRefreshFailure);
+  await rebuildAfterSave();
   redirect(res, cardHref(slateDate, gameId));
 }
 
@@ -668,25 +701,28 @@ async function quickFromBoard(form, res, { slateDate, confidence, fail }) {
   const teams = [];
   const skipped = [];
   const ready = [];
+  const closed = (game) => `${game.shortName}: started, or its scheduled start time has passed.`;
   for (const id of ids) {
     const game = games.find((g) => g.id === id);
     if (!game) skipped.push(`Game ${id}: not on this slate.`);
     else if (listPredictionsForGame(id).length) skipped.push(`${game.shortName}: already picked.`);
-    else if (!picksOpen(game)) skipped.push(`${game.shortName}: started, or its scheduled start time has passed.`);
+    else if (!picksOpen(game)) skipped.push(closed(game));
     else ready.push(game);
   }
   const snapshots = await Promise.all(ready.map((g) => buildSnapshot(g, slateDate)));
   ready.forEach((game, i) => {
     const favorite = favoriteSide(snapshots[i].odds?.details, game);
     if (!favorite) return skipped.push(`${game.shortName}: no favorite, because no spread is posted or the line is even.`);
-    // Checked again: another request may have saved while this one waited on ESPN.
+    // Both checked again: this waited on ESPN, so another request may have
+    // saved, or the game may have started.
+    if (!picksOpen(game)) return skipped.push(closed(game));
     if (listPredictionsForGame(game.id).length) return skipped.push(`${game.shortName}: already picked.`);
     saveQuick(game, favorite, confidence, BOARD_REASONING, snapshots[i], { from: "board", basis: ["market"] });
     const team = favorite === "home" ? game.home.abbreviation : game.away.abbreviation;
     teams.push(team);
     saved.push(`${game.shortName}: picked ${team}, the favorite.`);
   });
-  if (saved.length) await rebuildAfterChange().catch(logRefreshFailure);
+  if (saved.length) await rebuildAfterSave();
   if (!skipped.length) {
     savedNote = {
       path: `/slate/${slateDate}/`,
@@ -695,7 +731,7 @@ async function quickFromBoard(form, res, { slateDate, confidence, fail }) {
     };
     return redirect(res, `/slate/${slateDate}/#glance`);
   }
-  res.writeHead(saved.length ? 200 : 400, { "content-type": "text/html; charset=utf-8" });
+  res.writeHead(saved.length ? 200 : 400, HTML_HEADERS);
   res.end(
     messagePage(
       saved.length ? "Some picks saved" : "No picks saved",
@@ -721,32 +757,20 @@ async function handleRetro(form, res) {
   }
   saveRetro(id, notes);
   // Saved either way; if the refresh fails, the page notice explains.
-  await rebuildAfterChange().catch(logRefreshFailure);
+  await rebuildAfterSave();
   redirect(res, "/review/");
 }
 
 /* ----------------------------- static serving ---------------------------- */
 
-// On Windows, names like CON or NUL.html open a device instead of a file,
-// and reading one can hang the server.
-const WINDOWS_DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
-
-async function serveStatic(reqPath, res, { head = false } = {}) {
+function serveStatic(reqPath, res, { head = false } = {}) {
   let rel = decodeURIComponent(reqPath);
   if (rel.endsWith("/")) rel += "index.html";
-  // Serve only the kinds of files the site is made of.
-  if (!MIME[path.extname(rel).toLowerCase()] || rel.split("/").some((s) => WINDOWS_DEVICE.test(s))) {
-    return sendError(res, 404, "Not found", "That page does not exist.");
-  }
-  const file = path.resolve(OUT, "." + rel);
-  if (!file.startsWith(OUT + path.sep) && file !== OUT) {
-    return sendError(res, 404, "Not found", "That page does not exist.");
-  }
-  let data;
-  try {
-    data = await fs.readFile(file);
-  } catch {
-    if (rel.endsWith("index.html") && !(await pagesExist())) {
+  // Only files loaded from the site's own folder can be found here, so no
+  // address can reach anything else on the computer.
+  const page = pages.get(rel);
+  if (!page) {
+    if (rel.endsWith("index.html") && !pagesExist()) {
       return sendError(
         res,
         503,
@@ -758,8 +782,10 @@ async function serveStatic(reqPath, res, { head = false } = {}) {
     }
     return sendError(res, 404, "Not found", "That page does not exist.");
   }
-  const type = MIME[path.extname(file)] ?? "application/octet-stream";
-  const notice = type.startsWith("text/html") ? statusNotice() : null;
+  const { type } = page;
+  let { data } = page;
+  const isHtml = type.startsWith("text/html");
+  const notice = isHtml ? statusNotice() : null;
   if (notice) {
     data = Buffer.from(
       data
@@ -784,7 +810,7 @@ async function serveStatic(reqPath, res, { head = false } = {}) {
       );
     }
   }
-  res.writeHead(200, { "content-type": type });
+  res.writeHead(200, isHtml ? HTML_HEADERS : { "content-type": type });
   res.end(data);
 }
 
@@ -808,17 +834,19 @@ async function handleRequest(req, res) {
         return redirect(res, `/slate/${slateDateEt(0)}/`);
       }
       if (url.pathname === "/export.csv") {
+        // Made before the answer starts, so a failure can still be explained.
+        const csv = picksCsv();
         const stamp = new Intl.DateTimeFormat("en-CA").format(new Date());
         res.writeHead(200, {
           "content-type": "text/csv; charset=utf-8",
           "content-disposition": `attachment; filename="edgeboard-picks-${stamp}.csv"`,
           "cache-control": "no-store",
         });
-        return res.end(req.method === "HEAD" ? undefined : picksCsv());
+        return res.end(req.method === "HEAD" ? undefined : csv);
       }
       const isPage = url.pathname.endsWith("/") || url.pathname.endsWith(".html");
       if (isPage) await ensureFresh();
-      return await serveStatic(url.pathname, res, { head: req.method === "HEAD" });
+      return serveStatic(url.pathname, res, { head: req.method === "HEAD" });
     }
     if (req.method === "POST") {
       if (!fromOwnPages(req)) {
@@ -829,13 +857,17 @@ async function handleRequest(req, res) {
           "This form was not sent from EdgeBoard's own pages, so it was ignored. If you did submit it, reload the page and try again.",
         );
       }
-      const form = parseForm(await readBody(req));
+      const body = await readBody(req);
+      if (body === null) {
+        return sendError(res, 413, "Not saved", "That text is too long, so nothing was saved. Shorten it and try again.", backPath(req), "Back to the page");
+      }
+      const form = parseForm(body);
       if (url.pathname === "/predict") return await handlePredict(form, res);
       if (url.pathname === "/predict/update") return await handleUpdate(form, res);
       if (url.pathname === "/predict/quick") return await handleQuick(form, res);
       if (url.pathname === "/retro") return await handleRetro(form, res);
       if (url.pathname === "/refresh") {
-        await rebuildAfterChange().catch(logRefreshFailure);
+        await rebuildAfterChange({ full: true }).catch(logRefreshFailure);
         return redirect(res, backPath(req));
       }
       return sendError(res, 404, "Not found", "That action does not exist.");
@@ -844,6 +876,8 @@ async function handleRequest(req, res) {
     res.end();
   } catch (err) {
     console.error(err);
+    // Too late for an error page: the answer already started.
+    if (res.headersSent) return res.destroy();
     sendError(
       res,
       500,
@@ -914,7 +948,7 @@ backupInBackground();
 const syncIfOnline = () => {
   if (!status.offline) syncHistoryInBackground();
 };
-if (await pagesExist()) {
+if (pagesExist()) {
   console.log("Serving the last pages built; refreshing in the background.");
   rebuild().then(syncIfOnline, logRefreshFailure);
 } else {

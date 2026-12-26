@@ -39,7 +39,7 @@ export async function makeSandbox({ withHistory = true, emptyCache = false } = {
   return { dir, data, out, cache, hasHistory, cleanup: () => fs.rm(dir, { recursive: true, force: true }) };
 }
 
-async function waitFor(check, timeoutMs, describe) {
+export async function waitFor(check, timeoutMs, describe) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     if (await check()) return;
@@ -51,10 +51,11 @@ async function waitFor(check, timeoutMs, describe) {
 /**
  * Start the app on a free port against a sandbox. `offline` makes every
  * network request fail, `failUrls` (a pattern) fails only those, and
- * `slowUrls` makes those answer 2 seconds late. Started from the system temp folder on purpose:
+ * `slowUrls` makes those answer 2 seconds late. `clockJumpMs` moves the
+ * app's clock forward once the first slow answer arrives. Started from the system temp folder on purpose:
  * the app must work no matter which folder it is started from.
  */
-export async function startServer(sandbox, { offline = false, failUrls = null, slowUrls = null } = {}) {
+export async function startServer(sandbox, { offline = false, failUrls = null, slowUrls = null, clockJumpMs = 0 } = {}) {
   const port = await freePort();
   const env = {
     ...process.env,
@@ -66,6 +67,7 @@ export async function startServer(sandbox, { offline = false, failUrls = null, s
   if (sandbox.cache) env.EDGEBOARD_CACHE_DIR = sandbox.cache;
   if (failUrls) env.EDGEBOARD_TEST_FAIL_URLS = failUrls;
   if (slowUrls) env.EDGEBOARD_TEST_SLOW_URLS = slowUrls;
+  if (clockJumpMs) env.EDGEBOARD_TEST_CLOCK_JUMP_MS = String(clockJumpMs);
   if (offline || failUrls || slowUrls) {
     const preload = pathToFileURL(path.join(ROOT, "test", "offline-preload.mjs")).href;
     env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --import=${preload}`.trim();

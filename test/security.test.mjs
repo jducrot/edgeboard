@@ -87,6 +87,20 @@ test("browser safety rules are sent with every response", async () => {
   }
 });
 
+test("pages and files that show your picks are never kept by the browser", async () => {
+  const home = (await request(server, "/")).headers.location;
+  for (const p of [home, "/review/", "/export.csv", "/no-such-page/"]) {
+    assert.equal((await request(server, p)).headers["cache-control"], "no-store", p);
+  }
+});
+
+test("a form with far too much text is refused in plain words, and the app stays up", async () => {
+  const res = await postForm(server, "/retro", { predictionId: "1", notes: "x".repeat(200_000) });
+  assert.equal(res.status, 413);
+  assert.match(res.body, /too long, so nothing was saved/);
+  assert.equal((await request(server, "/insights/")).status, 200);
+});
+
 test("a malformed address gets a clean error, not a crash", async () => {
   const res = await request(server, "/%E0%A4%A");
   assert.equal(res.status, 400);
@@ -144,6 +158,8 @@ test("only page and style files are served, never Windows device names", async (
   await fs.writeFile(path.join(sandbox.out, "nul.html"), "<p>device name</p>");
   await fs.mkdir(path.join(sandbox.out, "aux"), { recursive: true });
   await fs.writeFile(path.join(sandbox.out, "aux", "index.html"), "<p>device folder</p>");
+  // A refresh picks up what is in the folder, so these get their chance.
+  assert.equal((await postForm(server, "/refresh", {})).status, 303);
   for (const p of ["/secret.json", "/nul.html", "/NUL.html", "/aux/", "/CON", "/com1.css"]) {
     const res = await request(server, p);
     assert.equal(res.status, 404, `${p} must not be served`);

@@ -76,6 +76,21 @@ test("save after a failed refresh still gets a refresh", async () => {
   assert.equal(await after, "ok");
 });
 
+test("a refresh that must check for new data first is not lost among quick ones", async () => {
+  const kinds = [];
+  const q = createBuildQueue(async ({ full }) => {
+    kinds.push(full);
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  q.rebuildAfterChange(); // a save: nothing to wait for
+  q.rebuildAfterChange(); // another save, sharing the follow-up
+  await q.rebuildAfterChange({ full: true }); // the Refresh button, sharing it too
+  assert.deepEqual(kinds, [false, true]);
+  await q.rebuildAfterChange();
+  await q.rebuild();
+  assert.deepEqual(kinds, [false, true, false, true], "a stale page checks first");
+});
+
 test("CSV cells: quoting and spreadsheet formula safety", () => {
   assert.equal(csvCell(null), "");
   assert.equal(csvCell(7), "7");
